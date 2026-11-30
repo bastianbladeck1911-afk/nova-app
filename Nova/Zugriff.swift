@@ -18,6 +18,8 @@ import MediaPlayer
 import AppTrackingTransparency
 import Intents
 import CoreNFC
+import NetworkExtension
+import NearbyInteraction
 import UIKit
 import WebKit
 
@@ -45,7 +47,9 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
         + [HKObjectType.categoryType(forIdentifier: .sleepAnalysis)].compactMap { $0 } as [HKObjectType])
 
     static let alle = ["kalender", "erinnerungen", "kontakte", "fotos", "kamera", "mikrofon", "sprache", "standort", "standortImmer",
-                       "mitteilungen", "bewegung", "bluetooth", "lokalesNetz", "gesundheit", "home", "faceid", "musik", "tracking", "siri", "nfc"]
+                       "mitteilungen", "bewegung", "bluetooth", "lokalesNetz", "gesundheit", "home", "faceid", "musik", "tracking", "siri", "nfc",
+                       "genauerOrt", "zeitkritisch", "kritisch", "fokus", "wlan", "hintergrund", "zwischenablage", "naehe",
+                       "bildschirmzeit", "geraetinfo", "haptik"]
 
     override init() {
         super.init()
@@ -75,6 +79,18 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
                 guard Zugriff.alle.contains(was) else { return }
                 let (ok, text) = await self.teste(was)
                 await self.antworte(["art": "test", "was": was, "ok": ok, "text": text, "stand": await self.standAlle()])
+            }
+        case "erinnerung":
+            Task {
+                let (ok, text) = self.erinnerungAendern(d)
+                await self.antworte(["art": "bearbeitet", "ok": ok, "text": text])
+                await self.melde()
+            }
+        case "termin":
+            Task {
+                let (ok, text) = self.terminAendern(d)
+                await self.antworte(["art": "bearbeitet", "ok": ok, "text": text])
+                await self.melde()
             }
         case "einstellungen":
             DispatchQueue.main.async {
@@ -218,6 +234,37 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
         case "nfc":
             guard faehig("com.apple.developer.nfc.readersession.formats") else { return "fehlt" }
             return NFCNDEFReaderSession.readingAvailable ? "ja" : "nicht da"
+        case "genauerOrt":
+            if ortung.authorizationStatus == .notDetermined { return "offen" }
+            return ortung.accuracyAuthorization == .fullAccuracy ? "ja" : "teilweise"
+        case "zeitkritisch", "kritisch":
+            let schluessel = k == "zeitkritisch" ? "com.apple.developer.usernotifications.time-sensitive" : "com.apple.developer.usernotifications.critical-alerts"
+            guard faehig(schluessel) else { return "fehlt" }
+            let e = await UNUserNotificationCenter.current().notificationSettings()
+            let w = k == "zeitkritisch" ? e.timeSensitiveSetting : e.criticalAlertSetting
+            return w == .enabled ? "ja" : (e.authorizationStatus == .notDetermined ? "offen" : "nein")
+        case "fokus":
+            guard faehig("com.apple.developer.usernotifications.communication") else { return "fehlt" }
+            switch INFocusStatusCenter.default.authorizationStatus {
+            case .authorized: return "ja"
+            case .notDetermined: return "offen"
+            default: return "nein"
+            }
+        case "wlan":
+            guard faehig("com.apple.developer.networking.wifi-info") else { return "fehlt" }
+            let s = ortung.authorizationStatus
+            return (s == .authorizedWhenInUse || s == .authorizedAlways) ? "ja" : "offen"
+        case "hintergrund":
+            let s = await MainActor.run { UIApplication.shared.backgroundRefreshStatus }
+            return s == .available ? "ja" : "nein"
+        case "zwischenablage":
+            return "jedesmal"
+        case "naehe":
+            return NISession.deviceCapabilities.supportsPreciseDistanceMeasurement ? "ja" : "nicht da"
+        case "bildschirmzeit":
+            return "fehlt"
+        case "geraetinfo", "haptik":
+            return "ja"
         default:
             return "offen"
         }
@@ -256,6 +303,21 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
             if faehig("com.apple.developer.siri") {
                 await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in INPreferences.requestSiriAuthorization { _ in c.resume() } }
             }
+        case "genauerOrt":
+            if ortung.authorizationStatus == .notDetermined { await ortErlaubnis(immer: false) }
+            if ortung.accuracyAuthorization != .fullAccuracy { _ = try? await ortung.requestTemporaryFullAccuracyAuthorization(withPurposeKey: "Nova") }
+        case "zeitkritisch":
+            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+        case "kritisch":
+            if faehig("com.apple.developer.usernotifications.critical-alerts") {
+                _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge, .criticalAlert])
+            }
+        case "fokus":
+            if faehig("com.apple.developer.usernotifications.communication") {
+                await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in INFocusStatusCenter.default.requestAuthorization { _ in c.resume() } }
+            }
+        case "wlan":
+            await ortErlaubnis(immer: false)
         default: break      // NFC braucht keine Erlaubnis, nur einen Scan
         }
     }
@@ -461,6 +523,50 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
                 }
             }
             return (text.hasPrefix("Tag"), text)
+        case "genauerOrt":
+            let genau = ortung.accuracyAuthorization == .fullAccuracy
+            return (genau, genau ? "Genauer Standort ist erlaubt." : "Nur ungefährer Standort erlaubt.")
+        case "zeitkritisch":
+            let inhalt = UNMutableNotificationContent()
+            inhalt.title = "Nova"; inhalt.body = "Zeitkritische Mitteilung funktioniert."; inhalt.interruptionLevel = .timeSensitive
+            let r = UNNotificationRequest(identifier: "nova-zeit", content: inhalt, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false))
+            do { try await UNUserNotificationCenter.current().add(r) } catch { return (false, "Nicht erlaubt.") }
+            let w = await UNUserNotificationCenter.current().notificationSettings().timeSensitiveSetting
+            return (w == .enabled, w == .enabled ? "Testmitteilung kommt, auch im Fokus." : "Mitteilung kommt, Zeitkritisch ist aber aus.")
+        case "kritisch":
+            return (false, "Kritische Hinweise brauchen eine Sondergenehmigung von Apple.")
+        case "fokus":
+            guard faehig("com.apple.developer.usernotifications.communication") else { return (false, "Der App fehlt die Fokus-Fähigkeit (Signatur).") }
+            guard INFocusStatusCenter.default.authorizationStatus == .authorized else { return (false, "Fokus-Status nicht erlaubt.") }
+            let an = INFocusStatusCenter.default.focusStatus.isFocused ?? false
+            return (true, an ? "Du bist gerade in einem Fokus." : "Gerade ist kein Fokus an.")
+        case "wlan":
+            guard faehig("com.apple.developer.networking.wifi-info") else { return (false, "Der App fehlt die WLAN-Fähigkeit (Signatur).") }
+            if let n = await NEHotspotNetwork.fetchCurrent() { return (true, "Verbunden mit WLAN „\(n.ssid)“.") }
+            return (false, "Kein WLAN erkannt (oder Standort nicht erlaubt).")
+        case "hintergrund":
+            let ok = await stand(k) == "ja"
+            return (ok, ok ? "Hintergrundaktualisierung ist an." : "Hintergrundaktualisierung ist aus.")
+        case "zwischenablage":
+            let text: String? = await MainActor.run { UIPasteboard.general.string }
+            return (text != nil, text != nil ? "Zwischenablage gelesen (\(text!.count) Zeichen)." : "Zwischenablage leer oder nicht erlaubt.")
+        case "naehe":
+            let ok = NISession.deviceCapabilities.supportsPreciseDistanceMeasurement
+            return (ok, ok ? "Ultrabreitband vorhanden: genaue Entfernung zu anderen Geräten möglich." : "Kein Ultrabreitband auf diesem Gerät.")
+        case "bildschirmzeit":
+            return (false, "Bildschirmzeit braucht eine Sondergenehmigung von Apple.")
+        case "geraetinfo":
+            let (modell, version, akku): (String, String, Float) = await MainActor.run {
+                UIDevice.current.isBatteryMonitoringEnabled = true
+                return (UIDevice.current.model, UIDevice.current.systemVersion, UIDevice.current.batteryLevel)
+            }
+            let frei = (try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+                .volumeAvailableCapacityForImportantUsage) ?? nil
+            let gb = frei.map { String(format: "%.0f GB frei", Double($0) / 1_000_000_000) } ?? "Speicher unbekannt"
+            return (true, "\(modell), iOS \(version), Akku \(akku >= 0 ? "\(Int(akku * 100)) %" : "unbekannt"), \(gb).")
+        case "haptik":
+            await MainActor.run { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
+            return (true, "Hast du es gespürt?")
         default:
             return (false, "Unbekannt.")
         }
@@ -479,6 +585,69 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
         fertig([.banner, .sound])
     }
 
+    // MARK: Bearbeiten (Erinnerungen und Kalender)
+    private func datum(_ s: String) -> Date? {
+        if let d = iso.date(from: s) { return d }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.date(from: s)
+    }
+
+    private func erinnerungAendern(_ d: [String: Any]) -> (Bool, String) {
+        guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { return (false, "Erinnerungen sind nicht erlaubt.") }
+        let aktion = d["aktion"] as? String ?? ""
+        let r: EKReminder
+        if aktion == "neu" {
+            r = EKReminder(eventStore: speicher)
+            guard let liste = speicher.defaultCalendarForNewReminders() else { return (false, "Keine Erinnerungsliste gefunden.") }
+            r.calendar = liste
+        } else {
+            guard let id = d["id"] as? String, let x = speicher.calendarItem(withIdentifier: id) as? EKReminder else {
+                return (false, "Erinnerung nicht gefunden.")
+            }
+            r = x
+        }
+        if aktion == "loeschen" {
+            do { try speicher.remove(r, commit: true); return (true, "Erinnerung gelöscht.") } catch { return (false, "Löschen ging nicht.") }
+        }
+        if let t = d["titel"] as? String, !t.trimmingCharacters(in: .whitespaces).isEmpty { r.title = String(t.prefix(300)) }
+        if aktion == "erledigt" { r.isCompleted = (d["wert"] as? Bool) ?? true }
+        if let f = d["faellig"] as? String {
+            if f.isEmpty { r.dueDateComponents = nil }
+            else if let dt = datum(f) { r.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: dt) }
+        }
+        if aktion == "neu" && (r.title ?? "").isEmpty { return (false, "Titel fehlt.") }
+        do { try speicher.save(r, commit: true); return (true, aktion == "erledigt" ? "Erledigt." : "Erinnerung gesichert.") }
+        catch { return (false, "Sichern ging nicht.") }
+    }
+
+    private func terminAendern(_ d: [String: Any]) -> (Bool, String) {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return (false, "Kalender ist nicht erlaubt.") }
+        let aktion = d["aktion"] as? String ?? ""
+        let e: EKEvent
+        if aktion == "neu" {
+            e = EKEvent(eventStore: speicher)
+            guard let k = speicher.defaultCalendarForNewEvents else { return (false, "Kein Kalender gefunden.") }
+            e.calendar = k
+        } else {
+            guard let id = d["id"] as? String, let x = speicher.event(withIdentifier: id) else { return (false, "Termin nicht gefunden.") }
+            e = x
+        }
+        if aktion == "loeschen" {
+            do { try speicher.remove(e, span: .thisEvent, commit: true); return (true, "Termin gelöscht.") } catch { return (false, "Löschen ging nicht.") }
+        }
+        if let t = d["titel"] as? String, !t.trimmingCharacters(in: .whitespaces).isEmpty { e.title = String(t.prefix(300)) }
+        if let o = d["ort"] as? String { e.location = o.isEmpty ? nil : String(o.prefix(200)) }
+        if let g = d["ganztags"] as? Bool { e.isAllDay = g }
+        if let b = d["beginn"] as? String, let dt = datum(b) { e.startDate = dt }
+        if let b = d["ende"] as? String, let dt = datum(b) { e.endDate = dt }
+        guard e.startDate != nil else { return (false, "Beginn fehlt.") }
+        if e.endDate == nil || e.endDate < e.startDate { e.endDate = e.startDate.addingTimeInterval(3600) }
+        if aktion == "neu" && (e.title ?? "").isEmpty { return (false, "Titel fehlt.") }
+        do { try speicher.save(e, span: .thisEvent, commit: true); return (true, "Termin gesichert.") }
+        catch { return (false, "Sichern ging nicht.") }
+    }
+
     // MARK: Daten für Nova
     private func termine() -> [[String: Any]] {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
@@ -486,7 +655,7 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
         let bis = Calendar.current.date(byAdding: .day, value: 14, to: jetzt) ?? jetzt
         let filter = speicher.predicateForEvents(withStart: Calendar.current.startOfDay(for: jetzt), end: bis, calendars: nil)
         return speicher.events(matching: filter).sorted { $0.startDate < $1.startDate }.prefix(40).map { e -> [String: Any] in
-            ["titel": e.title ?? "", "beginn": iso.string(from: e.startDate), "ende": iso.string(from: e.endDate),
+            ["id": e.eventIdentifier ?? "", "titel": e.title ?? "", "beginn": iso.string(from: e.startDate), "ende": iso.string(from: e.endDate),
              "ganztags": e.isAllDay, "ort": e.location ?? "", "kalender": e.calendar.title]
         }
     }
@@ -498,7 +667,7 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
             speicher.fetchReminders(matching: filter) { r in c.resume(returning: r ?? []) }
         }
         return liste.prefix(40).map { r -> [String: Any] in
-            var e: [String: Any] = ["titel": r.title ?? "", "liste": r.calendar.title]
+            var e: [String: Any] = ["id": r.calendarItemIdentifier, "titel": r.title ?? "", "liste": r.calendar.title]
             if let f = r.dueDateComponents?.date { e["faellig"] = iso.string(from: f) }
             return e
         }

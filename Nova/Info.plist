@@ -42,6 +42,11 @@
 		<string>_airplay._tcp</string>
 		<string>_hap._tcp</string>
 	</array>
+	<key>NSNearbyInteractionUsageDescription</key><string>Nova misst die Entfernung zu deinen Geräten.</string>
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+	<dict>
+		<key>Nova</key><string>Für genaue Orte, zum Beispiel beim Navigieren.</string>
+	</dict>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key><string></string>
