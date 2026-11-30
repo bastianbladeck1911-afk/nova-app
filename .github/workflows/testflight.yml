@@ -1,0 +1,58 @@
+name: TestFlight
+# Baut die Nova-App auf einem Mac bei GitHub, signiert automatisch mit dem App-Store-Connect-Schlüssel
+# und lädt sie zu TestFlight hoch. Schlüssel und Nova-Adresse kommen nur aus Secrets, nie aus dem Repo.
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+jobs:
+  bau:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+          xcodebuild -version
+      - name: Projekt erzeugen
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Schlüssel bereitlegen
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/schluessel"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/schluessel/AuthKey_${ASC_KEY_ID}.p8"
+      - name: Archiv bauen und signieren
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          NOVA_URL: ${{ secrets.NOVA_URL }}
+        run: |
+          xcodebuild -project Nova.xcodeproj -scheme Nova -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Nova.xcarchive" archive \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/schluessel/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            NOVA_URL="$NOVA_URL" CURRENT_PROJECT_VERSION="${{ github.run_number }}" | tail -40
+          test -d "$RUNNER_TEMP/Nova.xcarchive"
+      - name: Zu TestFlight hochladen
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Nova.xcarchive" \
+            -exportOptionsPlist ExportOptions.plist -exportPath "$RUNNER_TEMP/aus" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/schluessel/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -40
+      - name: Schlüssel entfernen
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/schluessel"
