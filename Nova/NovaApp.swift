@@ -48,10 +48,15 @@ struct NovaWeb: UIViewRepresentable {
     func updateUIView(_ web: WKWebView, context: Context) {}
 }
 
-/// Ladebildschirm: das kursive N mit leise atmendem Licht, bis Nova-Web geladen ist (statt Schwarz bei schlechtem Netz).
+/// Ladebildschirm: dunkler Grund mit weichem Licht von oben und dem Schriftzug „Nova“, über den ein Lichtschimmer gleitet.
+/// Sieht aus wie der Anfang von Nova-Web, damit der Übergang nicht springt.
 final class Ladevorhang {
     let ansicht = UIView()
-    private let schein = UIView()
+    private let licht = CAGradientLayer()
+    private let wort = UILabel()
+    private let hell = UILabel()
+    private let glanz = CAGradientLayer()
+
     init(in eltern: UIView) {
         ansicht.backgroundColor = grund
         ansicht.translatesAutoresizingMaskIntoConstraints = false
@@ -60,47 +65,66 @@ final class Ladevorhang {
                                      ansicht.trailingAnchor.constraint(equalTo: eltern.trailingAnchor),
                                      ansicht.topAnchor.constraint(equalTo: eltern.topAnchor),
                                      ansicht.bottomAnchor.constraint(equalTo: eltern.bottomAnchor)])
-        schein.backgroundColor = UIColor(white: 0.85, alpha: 0.10)
-        schein.layer.cornerRadius = 90
-        schein.translatesAutoresizingMaskIntoConstraints = false
-        ansicht.addSubview(schein)
-        let n = UILabel()
-        let basis = UIFont.systemFont(ofSize: 64, weight: .light)
+        licht.type = .radial
+        licht.colors = [UIColor(white: 0.9, alpha: 0.13).cgColor, UIColor(white: 0.9, alpha: 0).cgColor]
+        licht.startPoint = CGPoint(x: 0.5, y: -0.08)
+        licht.endPoint = CGPoint(x: 1.25, y: 0.5)
+        ansicht.layer.addSublayer(licht)
+
+        let basis = UIFont.systemFont(ofSize: 46, weight: .light)
         let serif = basis.fontDescriptor.withDesign(.serif)?.withSymbolicTraits(.traitItalic) ?? basis.fontDescriptor
-        n.font = UIFont(descriptor: serif, size: 64)
-        n.text = "N"
-        n.textColor = UIColor(red: 0.95, green: 0.93, blue: 0.91, alpha: 1)
-        n.translatesAutoresizingMaskIntoConstraints = false
-        ansicht.addSubview(n)
-        let wort = UILabel()
-        wort.text = "Nova"
-        wort.font = UIFont.systemFont(ofSize: 13, weight: .regular)
-        wort.textColor = UIColor(white: 0.6, alpha: 1)
-        wort.translatesAutoresizingMaskIntoConstraints = false
-        ansicht.addSubview(wort)
-        NSLayoutConstraint.activate([n.centerXAnchor.constraint(equalTo: ansicht.centerXAnchor),
-                                     n.centerYAnchor.constraint(equalTo: ansicht.centerYAnchor, constant: -20),
-                                     schein.centerXAnchor.constraint(equalTo: n.centerXAnchor),
-                                     schein.centerYAnchor.constraint(equalTo: n.centerYAnchor),
-                                     schein.widthAnchor.constraint(equalToConstant: 180),
-                                     schein.heightAnchor.constraint(equalToConstant: 180),
-                                     wort.centerXAnchor.constraint(equalTo: ansicht.centerXAnchor),
-                                     wort.topAnchor.constraint(equalTo: n.bottomAnchor, constant: 18)])
-        atme()
-    }
-    private func atme() {
-        guard !UIAccessibility.isReduceMotionEnabled else { return }
-        schein.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
-        schein.alpha = 0.4
-        UIView.animate(withDuration: 1.6, delay: 0, options: [.autoreverse, .repeat, .curveEaseInOut]) {
-            self.schein.transform = .identity
-            self.schein.alpha = 1
+        for (l, farbe) in [(wort, UIColor(red: 0.95, green: 0.93, blue: 0.91, alpha: 0.42)), (hell, UIColor(red: 0.97, green: 0.95, blue: 0.93, alpha: 1))] {
+            l.text = "Nova"
+            l.font = UIFont(descriptor: serif, size: 46)
+            l.textColor = farbe
+            l.textAlignment = .center                    // volle Breite: die kursive Schrift wird nie abgeschnitten
+            l.translatesAutoresizingMaskIntoConstraints = false
+            ansicht.addSubview(l)
+            NSLayoutConstraint.activate([l.leadingAnchor.constraint(equalTo: ansicht.leadingAnchor),
+                                         l.trailingAnchor.constraint(equalTo: ansicht.trailingAnchor),
+                                         l.centerYAnchor.constraint(equalTo: ansicht.centerYAnchor, constant: -24),
+                                         l.heightAnchor.constraint(equalToConstant: 80)])
         }
+        glanz.startPoint = CGPoint(x: 0, y: 0.5)
+        glanz.endPoint = CGPoint(x: 1, y: 0.5)
+        glanz.colors = [UIColor.clear.cgColor, UIColor.white.cgColor, UIColor.clear.cgColor]
+        glanz.locations = [0, 0.1, 0.2]
+        hell.layer.mask = glanz
+        DispatchQueue.main.async { self.ordne(); self.schimmere() }
     }
-    func zeige() { ansicht.alpha = 1; ansicht.isHidden = false; ansicht.superview?.bringSubviewToFront(ansicht) }
+
+    private func ordne() {
+        ansicht.layoutIfNeeded()
+        licht.frame = ansicht.bounds
+        glanz.frame = hell.bounds
+    }
+
+    private func schimmere() {
+        guard !UIAccessibility.isReduceMotionEnabled else { hell.isHidden = true; wort.textColor = UIColor(red: 0.95, green: 0.93, blue: 0.91, alpha: 0.9); return }
+        let a = CABasicAnimation(keyPath: "locations")
+        a.fromValue = [0.15, 0.3, 0.45]
+        a.toValue = [0.55, 0.7, 0.85]
+        a.duration = 1.8
+        a.timingFunction = CAMediaTimingFunction(controlPoints: 0.4, 0, 0.2, 1)
+        a.repeatCount = .infinity
+        glanz.add(a, forKey: "glanz")
+    }
+
+    func zeige() {
+        ansicht.layer.removeAllAnimations()
+        ansicht.alpha = 1; ansicht.isHidden = false; ansicht.transform = .identity
+        ansicht.superview?.bringSubviewToFront(ansicht)
+        ordne(); schimmere()
+    }
+
     func weg() {
-        UIView.animate(withDuration: 0.45, delay: 0.05, options: .curveEaseOut, animations: { self.ansicht.alpha = 0 }) { _ in
+        UIView.animate(withDuration: 0.55, delay: 0.05, options: .curveEaseOut, animations: {
+            self.ansicht.alpha = 0
+            self.wort.transform = CGAffineTransform(scaleX: 1.04, y: 1.04)
+            self.hell.transform = CGAffineTransform(scaleX: 1.04, y: 1.04)
+        }) { _ in
             self.ansicht.isHidden = true
+            self.wort.transform = .identity; self.hell.transform = .identity
         }
     }
 }
