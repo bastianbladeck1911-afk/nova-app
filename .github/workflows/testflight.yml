@@ -8,6 +8,9 @@ on:
 concurrency:
   group: testflight
   cancel-in-progress: false
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
 jobs:
   bau:
     runs-on: macos-15-intel
@@ -16,7 +19,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Xcode
         run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+          ls -d /Applications/Xcode*.app
+          neu="$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)"
+          test -n "$neu" || { echo "Kein Xcode 26 auf diesem Mac – Apple verlangt das iOS-26-SDK"; exit 1; }
+          sudo xcode-select -s "$neu"
           xcodebuild -version
       - name: Projekt erzeugen
         run: |
