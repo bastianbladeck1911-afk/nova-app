@@ -23,6 +23,7 @@ struct NovaWeb: UIViewRepresentable {
         let einstellung = WKWebViewConfiguration()
         einstellung.websiteDataStore = .default()
         einstellung.allowsInlineMediaPlayback = true
+        einstellung.userContentController.add(context.coordinator.zugriff, name: "nova")   // Brücke für iPhone-Funktionen
         let web = WKWebView(frame: .zero, configuration: einstellung)
         web.isOpaque = false
         web.backgroundColor = grund
@@ -38,6 +39,7 @@ struct NovaWeb: UIViewRepresentable {
         web.uiDelegate = context.coordinator                // Links mit target=_blank (Karten, Quellen) außen öffnen
         web.ohneTastaturLeiste()                            // keine iOS-Leiste mit Pfeilen und Haken über der Tastatur
         context.coordinator.web = web
+        context.coordinator.zugriff.web = web
         context.coordinator.vorhang = Ladevorhang(in: web)
         context.coordinator.lade()
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Lotse.wiederDa),
@@ -149,6 +151,7 @@ extension WKWebView {
 final class Lotse: NSObject, WKNavigationDelegate, WKUIDelegate {
     weak var web: WKWebView?
     var vorhang: Ladevorhang?
+    let zugriff = Zugriff()
     private var gestoert = false
 
     var adresse: URL? {
@@ -164,7 +167,7 @@ final class Lotse: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     @objc func wiederDa() {
-        if gestoert { lade() }                      // nach „nicht erreichbar“ beim Zurückkommen neu versuchen
+        if gestoert { lade() } else { Task { await zugriff.melde() } }   // sonst Termine, Erinnerungen, Ort auffrischen
     }
 
     // Links zu fremden Adressen öffnen in Safari, Nova selbst bleibt in der App
@@ -180,6 +183,13 @@ final class Lotse: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         vorhang?.weg()
+        if !gestoert { Task { await zugriff.melde() } }
+    }
+
+    // Kamera und Mikrofon für Nova-Web (z. B. Foto oder Sprache): iOS fragt selbst, die App reicht nur weiter
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo,
+                 type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(origin.host == adresse?.host ? .grant : .deny)
     }
 
     // target=_blank: Apple Karten, Quellen usw. außerhalb öffnen

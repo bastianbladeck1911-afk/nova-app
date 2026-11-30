@@ -14,6 +14,17 @@
 	<key>LSRequiresIPhoneOS</key><true/>
 	<key>ITSAppUsesNonExemptEncryption</key><false/>
 	<key>NovaURL</key><string>$(NOVA_URL)</string>
+	<key>NSCalendarsFullAccessUsageDescription</key><string>Nova zeigt dir deine nächsten Termine auf der Startseite.</string>
+	<key>NSCalendarsUsageDescription</key><string>Nova zeigt dir deine nächsten Termine auf der Startseite.</string>
+	<key>NSRemindersFullAccessUsageDescription</key><string>Nova zeigt deine Erinnerungen als To-do-Liste.</string>
+	<key>NSRemindersUsageDescription</key><string>Nova zeigt deine Erinnerungen als To-do-Liste.</string>
+	<key>NSContactsUsageDescription</key><string>Nova kennt so die Menschen, von denen du sprichst.</string>
+	<key>NSLocationWhenInUseUsageDescription</key><string>Nova zeigt das Wetter und Orte dort, wo du gerade bist.</string>
+	<key>NSCameraUsageDescription</key><string>Du kannst Nova Fotos zeigen, zum Beispiel von Dokumenten.</string>
+	<key>NSMicrophoneUsageDescription</key><string>Du kannst mit Nova sprechen.</string>
+	<key>NSPhotoLibraryUsageDescription</key><string>Du kannst Nova Bilder aus deinen Fotos geben.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key><string>Nova kann Bilder in deine Fotos sichern.</string>
+	<key>NSSpeechRecognitionUsageDescription</key><string>Nova versteht, was du sagst.</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key><string></string>
