@@ -29,6 +29,11 @@ struct NovaWeb: UIViewRepresentable {
         web.scrollView.backgroundColor = grund
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.allowsBackForwardNavigationGestures = true
+        web.allowsLinkPreview = false                   // kein Vorschau-Fenster beim langen Drücken
+        web.scrollView.bounces = false                  // die Seite selbst lässt sich nie wegziehen
+        web.scrollView.alwaysBounceVertical = false
+        web.scrollView.showsVerticalScrollIndicator = false
+        web.scrollView.showsHorizontalScrollIndicator = false
         web.navigationDelegate = context.coordinator
         context.coordinator.web = web
         context.coordinator.lade()
