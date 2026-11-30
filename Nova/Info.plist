@@ -25,6 +25,23 @@
 	<key>NSPhotoLibraryUsageDescription</key><string>Du kannst Nova Bilder aus deinen Fotos geben.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key><string>Nova kann Bilder in deine Fotos sichern.</string>
 	<key>NSSpeechRecognitionUsageDescription</key><string>Nova versteht, was du sagst.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key><string>Nova kann dich an Orte erinnern, auch wenn die App zu ist.</string>
+	<key>NSMotionUsageDescription</key><string>Nova zeigt dir deine Schritte und Bewegung.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key><string>Nova findet Geräte in deiner Nähe.</string>
+	<key>NSLocalNetworkUsageDescription</key><string>Nova findet Geräte in deinem Heimnetz.</string>
+	<key>NSHealthShareUsageDescription</key><string>Nova liest Schritte, Puls und Schlaf, wenn du danach fragst.</string>
+	<key>NSHealthUpdateUsageDescription</key><string>Nova schreibt keine Gesundheitsdaten.</string>
+	<key>NSHomeKitUsageDescription</key><string>Nova sieht deine Home-Geräte.</string>
+	<key>NSFaceIDUsageDescription</key><string>Nova schützt Wichtiges mit Face ID.</string>
+	<key>NSAppleMusicUsageDescription</key><string>Nova kennt deine Musik.</string>
+	<key>NSUserTrackingUsageDescription</key><string>Nova nutzt kein Tracking. Diese Frage ist nur ein Test.</string>
+	<key>NSSiriUsageDescription</key><string>Du kannst Nova über Siri ansprechen.</string>
+	<key>NFCReaderUsageDescription</key><string>Nova liest NFC-Tags, wenn du es willst.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_airplay._tcp</string>
+		<string>_hap._tcp</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key><string></string>

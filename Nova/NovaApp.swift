@@ -40,6 +40,7 @@ struct NovaWeb: UIViewRepresentable {
         web.ohneTastaturLeiste()                            // keine iOS-Leiste mit Pfeilen und Haken über der Tastatur
         context.coordinator.web = web
         context.coordinator.zugriff.web = web
+        context.coordinator.zugriff.adresse = context.coordinator.adresse
         context.coordinator.vorhang = Ladevorhang(in: web)
         context.coordinator.lade()
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Lotse.wiederDa),
@@ -189,7 +190,9 @@ final class Lotse: NSObject, WKNavigationDelegate, WKUIDelegate {
     // Kamera und Mikrofon für Nova-Web (z. B. Foto oder Sprache): iOS fragt selbst, die App reicht nur weiter
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo,
                  type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        decisionHandler(origin.host == adresse?.host ? .grant : .deny)
+        let a = adresse
+        let gleich = origin.protocol == a?.scheme && origin.host == a?.host && (origin.port == (a?.port ?? 0) || (a?.port == nil && (origin.port == 0 || origin.port == 443)))
+        decisionHandler(gleich ? .grant : .deny)
     }
 
     // target=_blank: Apple Karten, Quellen usw. außerhalb öffnen

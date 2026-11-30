@@ -1,5 +1,5 @@
-// Zugriff auf iPhone-Funktionen: fragt iOS einmal für alles um Erlaubnis und reicht Termine, Erinnerungen
-// und den ungefähren Standort an Nova-Web weiter (die Seite schickt sie an den Nova-Server, nur im Tailnet).
+// Zugriff auf iPhone-Funktionen: fragt iOS um Erlaubnis, prüft jede Berechtigung mit einem echten Test
+// und reicht Termine, Erinnerungen und den ungefähren Standort an Nova-Web weiter (die Seite schickt sie an den Nova-Server).
 import Foundation
 import EventKit
 import Contacts
@@ -8,31 +8,74 @@ import AVFoundation
 import Photos
 import UserNotifications
 import Speech
+import CoreMotion
+import CoreBluetooth
+import Network
+import HealthKit
+import HomeKit
+import LocalAuthentication
+import MediaPlayer
+import AppTrackingTransparency
+import Intents
+import CoreNFC
 import UIKit
 import WebKit
 
-final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate {
+final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate, CBCentralManagerDelegate,
+                     HMHomeManagerDelegate, UNUserNotificationCenterDelegate, NFCNDEFReaderSessionDelegate {
     weak var web: WKWebView?
+    /// Nur diese Adresse (Nova-Server) darf die Brücke nutzen und Daten bekommen.
+    var adresse: URL?
     private let speicher = EKEventStore()
     private let ortung = CLLocationManager()
+    private let schritte = CMPedometer()
+    private let gesundheit = HKHealthStore()
+    private var zentrale: CBCentralManager?
+    private var haus: HMHomeManager?
+    private var nfc: NFCNDEFReaderSession?
     private var erlaubnisWarten: (() -> Void)?
     private var ortWarten: ((CLLocation?) -> Void)?
+    private var blauWarten: (() -> Void)?
+    private var hausWarten: (() -> Void)?
+    private var nfcWarten: ((String) -> Void)?
+    private var netzStand = "offen"
     private let iso = ISO8601DateFormatter()
+    private let gesundheitsTypen: Set<HKObjectType> = Set([HKQuantityTypeIdentifier.stepCount, .heartRate, .activeEnergyBurned]
+        .compactMap { HKObjectType.quantityType(forIdentifier: $0) } as [HKObjectType]
+        + [HKObjectType.categoryType(forIdentifier: .sleepAnalysis)].compactMap { $0 } as [HKObjectType])
+
+    static let alle = ["kalender", "erinnerungen", "kontakte", "fotos", "kamera", "mikrofon", "sprache", "standort", "standortImmer",
+                       "mitteilungen", "bewegung", "bluetooth", "lokalesNetz", "gesundheit", "home", "faceid", "musik", "tracking", "siri", "nfc"]
 
     override init() {
         super.init()
         ortung.delegate = self
         ortung.desiredAccuracy = kCLLocationAccuracyKilometer
+        UNUserNotificationCenter.current().delegate = self
     }
 
-    // MARK: Nachrichten von der Seite
+    // MARK: Brücke
     func userContentController(_ controller: WKUserContentController, didReceive nachricht: WKScriptMessage) {
-        guard let d = nachricht.body as? [String: Any], let art = d["art"] as? String else { return }
+        let o = nachricht.frameInfo.securityOrigin
+        guard nachricht.frameInfo.isMainFrame, let a = adresse, o.protocol == a.scheme, o.host == a.host,
+              o.port == (a.port ?? 0) || (o.port == 0 && a.port == nil) || (o.port == 443 && a.port == nil),
+              let d = nachricht.body as? [String: Any], let art = d["art"] as? String else { return }
+        let was = d["was"] as? String ?? "alle"
         switch art {
-        case "zugriff":
-            Task { await self.alleAnfragen(); await self.melde() }
         case "stand":
-            Task { await self.melde() }
+            Task { await self.antworte(["art": "stand", "stand": await self.standAlle()]) }
+        case "anfragen", "zugriff":
+            Task {
+                for k in (was == "alle" ? Zugriff.alle : [was]) where Zugriff.alle.contains(k) { await self.frage(k) }
+                await self.antworte(["art": "stand", "stand": await self.standAlle()])
+                await self.melde()
+            }
+        case "teste":
+            Task {
+                guard Zugriff.alle.contains(was) else { return }
+                let (ok, text) = await self.teste(was)
+                await self.antworte(["art": "test", "was": was, "ok": ok, "text": text, "stand": await self.standAlle()])
+            }
         case "einstellungen":
             DispatchQueue.main.async {
                 if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
@@ -42,27 +85,191 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
         }
     }
 
-    // MARK: Erlaubnis
-    private func alleAnfragen() async {
-        _ = try? await speicher.requestFullAccessToEvents()
-        _ = try? await speicher.requestFullAccessToReminders()
-        _ = try? await CNContactStore().requestAccess(for: .contacts)
-        await ortErlaubnis()
-        _ = await AVCaptureDevice.requestAccess(for: .video)
-        _ = await AVCaptureDevice.requestAccess(for: .audio)
-        _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
-        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
-        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-            SFSpeechRecognizer.requestAuthorization { _ in c.resume() }
+    /// Zeigt die Ansicht gerade wirklich Nova? Sonst gehen keine Daten an die Seite.
+    @MainActor private func istNova() -> Bool {
+        guard let u = web?.url, let a = adresse else { return false }
+        return u.scheme == a.scheme && u.host == a.host && u.port == a.port
+    }
+
+    private func antworte(_ d: [String: Any]) async {
+        guard let roh = try? JSONSerialization.data(withJSONObject: d), let text = String(data: roh, encoding: .utf8) else { return }
+        await MainActor.run {
+            guard self.istNova() else { return }
+            _ = self.web?.evaluateJavaScript("window.novaZugriff && window.novaZugriff(\(text))", completionHandler: nil)
         }
     }
 
-    private func ortErlaubnis() async {
-        guard ortung.authorizationStatus == .notDetermined else { return }
+    /// Steht die Fähigkeit im eingebetteten Profil? (Ohne sie stürzen manche Apple-Schnittstellen ab.)
+    private func faehig(_ schluessel: String) -> Bool {
+        guard let pfad = Bundle.main.path(forResource: "embedded", ofType: "mobileprovision"),
+              let roh = try? Data(contentsOf: pfad.isEmpty ? URL(fileURLWithPath: "/") : URL(fileURLWithPath: pfad)),
+              let text = String(data: roh, encoding: .isoLatin1),
+              let a = text.range(of: "<?xml"), let b = text.range(of: "</plist>") else { return false }
+        return String(text[a.lowerBound..<b.upperBound]).contains("<key>\(schluessel)</key>")
+    }
+
+    // MARK: Stand
+    private func standAlle() async -> [String: String] {
+        var s: [String: String] = [:]
+        for k in Zugriff.alle { s[k] = await stand(k) }
+        return s
+    }
+
+    private func stand(_ k: String) async -> String {
+        switch k {
+        case "kalender", "erinnerungen":
+            switch EKEventStore.authorizationStatus(for: k == "kalender" ? .event : .reminder) {
+            case .fullAccess: return "ja"
+            case .writeOnly: return "teilweise"
+            case .notDetermined: return "offen"
+            default: return "nein"
+            }
+        case "kontakte":
+            switch CNContactStore.authorizationStatus(for: .contacts) {
+            case .authorized: return "ja"
+            case .notDetermined: return "offen"
+            case .denied, .restricted: return "nein"
+            default: return "teilweise"
+            }
+        case "fotos":
+            switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
+            case .authorized: return "ja"
+            case .limited: return "teilweise"
+            case .notDetermined: return "offen"
+            default: return "nein"
+            }
+        case "kamera", "mikrofon":
+            switch AVCaptureDevice.authorizationStatus(for: k == "kamera" ? .video : .audio) {
+            case .authorized: return "ja"
+            case .notDetermined: return "offen"
+            default: return "nein"
+            }
+        case "sprache":
+            switch SFSpeechRecognizer.authorizationStatus() {
+            case .authorized: return "ja"
+            case .notDetermined: return "offen"
+            default: return "nein"
+            }
+        case "standort":
+            switch ortung.authorizationStatus {
+            case .authorizedWhenInUse, .authorizedAlways: return "ja"
+            case .notDetermined: return "offen"
+            default: return "nein"
+            }
+        case "standortImmer":
+            switch ortung.authorizationStatus {
+            case .authorizedAlways: return "ja"
+            case .authorizedWhenInUse: return "teilweise"
+            case .notDetermined: return "offen"
+            default: return "nein"
+            }
+        case "mitteilungen":
+            switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
+            case .authorized, .provisional, .ephemeral: return "ja"
+            case .notDetermined: return "offen"
+            default: return "nein"
+            }
+        case "bewegung":
+            switch CMMotionActivityManager.authorizationStatus() {
+            case .authorized: return "ja"
+            case .notDetermined: return "offen"
+            default: return "nein"
+            }
+        case "bluetooth":
+            switch CBManager.authorization {
+            case .allowedAlways: return "ja"
+            case .notDetermined: return "offen"
+            default: return "nein"
+            }
+        case "lokalesNetz":
+            return netzStand
+        case "gesundheit":
+            guard HKHealthStore.isHealthDataAvailable() else { return "nicht da" }
+            guard faehig("com.apple.developer.healthkit") else { return "fehlt" }
+            let s = try? await gesundheit.statusForAuthorizationRequest(toShare: [], read: gesundheitsTypen)
+            return s == .unnecessary ? "gefragt" : "offen"
+        case "home":
+            guard faehig("com.apple.developer.homekit") else { return "fehlt" }
+            guard let h = haus else { return "offen" }
+            return h.authorizationStatus.contains(.authorized) ? "ja" : h.authorizationStatus.contains(.determined) ? "nein" : "offen"
+        case "faceid":
+            let c = LAContext(); var f: NSError?
+            if c.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &f) { return "ja" }
+            return (f?.code == LAError.biometryNotAvailable.rawValue) ? "nein" : "offen"
+        case "musik":
+            switch MPMediaLibrary.authorizationStatus() {
+            case .authorized: return "ja"
+            case .notDetermined: return "offen"
+            default: return "nein"
+            }
+        case "tracking":
+            switch ATTrackingManager.trackingAuthorizationStatus {
+            case .authorized: return "ja"
+            case .notDetermined: return "offen"
+            default: return "nein"
+            }
+        case "siri":
+            guard faehig("com.apple.developer.siri") else { return "fehlt" }
+            switch INPreferences.siriAuthorizationStatus() {
+            case .authorized: return "ja"
+            case .notDetermined: return "offen"
+            default: return "nein"
+            }
+        case "nfc":
+            guard faehig("com.apple.developer.nfc.readersession.formats") else { return "fehlt" }
+            return NFCNDEFReaderSession.readingAvailable ? "ja" : "nicht da"
+        default:
+            return "offen"
+        }
+    }
+
+    // MARK: Erlaubnis anfragen
+    private func frage(_ k: String) async {
+        switch k {
+        case "kalender": _ = try? await speicher.requestFullAccessToEvents()
+        case "erinnerungen": _ = try? await speicher.requestFullAccessToReminders()
+        case "kontakte": _ = try? await CNContactStore().requestAccess(for: .contacts)
+        case "fotos": _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+        case "kamera": _ = await AVCaptureDevice.requestAccess(for: .video)
+        case "mikrofon": _ = await AVCaptureDevice.requestAccess(for: .audio)
+        case "sprache":
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in SFSpeechRecognizer.requestAuthorization { _ in c.resume() } }
+        case "standort": await ortErlaubnis(immer: false)
+        case "standortImmer": await ortErlaubnis(immer: true)
+        case "mitteilungen": _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+        case "bewegung": _ = await schritteHeute()
+        case "bluetooth": await blauStart()
+        case "lokalesNetz": _ = await netzSuche()
+        case "gesundheit":
+            if HKHealthStore.isHealthDataAvailable() && faehig("com.apple.developer.healthkit") {
+                try? await gesundheit.requestAuthorization(toShare: [], read: gesundheitsTypen)
+            }
+        case "home": await hausStart()
+        case "faceid": _ = await faceID()
+        case "musik":
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in MPMediaLibrary.requestAuthorization { _ in c.resume() } }
+        case "tracking":
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                DispatchQueue.main.async { ATTrackingManager.requestTrackingAuthorization { _ in c.resume() } }
+            }
+        case "siri":
+            if faehig("com.apple.developer.siri") {
+                await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in INPreferences.requestSiriAuthorization { _ in c.resume() } }
+            }
+        default: break      // NFC braucht keine Erlaubnis, nur einen Scan
+        }
+    }
+
+    private func ortErlaubnis(immer: Bool) async {
+        let s = ortung.authorizationStatus
+        if !immer && s != .notDetermined { return }
+        if immer && !(s == .notDetermined || s == .authorizedWhenInUse) { return }
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
             DispatchQueue.main.async {
-                self.erlaubnisWarten = { c.resume() }
-                self.ortung.requestWhenInUseAuthorization()
+                var fertig = false
+                self.erlaubnisWarten = { if !fertig { fertig = true; c.resume() } }
+                if immer { self.ortung.requestAlwaysAuthorization() } else { self.ortung.requestWhenInUseAuthorization() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 30) { if !fertig { fertig = true; self.erlaubnisWarten = nil; c.resume() } }
             }
         }
     }
@@ -81,59 +288,198 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
         let w = ortWarten; ortWarten = nil; w?(nil)
     }
 
-    private func stand() async -> [String: String] {
-        func kal(_ t: EKEntityType) -> String {
-            switch EKEventStore.authorizationStatus(for: t) {
-            case .fullAccess: return "ja"
-            case .notDetermined: return "offen"
-            case .writeOnly: return "teilweise"
-            default: return "nein"
+    private func blauStart() async {
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async {
+                var fertig = false
+                self.blauWarten = { if !fertig { fertig = true; c.resume() } }
+                if self.zentrale == nil { self.zentrale = CBCentralManager(delegate: self, queue: nil) } else { self.blauWarten?() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 30) { if !fertig { fertig = true; self.blauWarten = nil; c.resume() } }
             }
         }
-        func medien(_ t: AVMediaType) -> String {
-            switch AVCaptureDevice.authorizationStatus(for: t) {
-            case .authorized: return "ja"
-            case .notDetermined: return "offen"
-            default: return "nein"
-            }
-        }
-        let kontakte: String
-        switch CNContactStore.authorizationStatus(for: .contacts) {
-        case .authorized: kontakte = "ja"
-        case .notDetermined: kontakte = "offen"
-        case .denied, .restricted: kontakte = "nein"
-        default: kontakte = "teilweise"
-        }
-        let ort: String
-        switch ortung.authorizationStatus {
-        case .authorizedWhenInUse, .authorizedAlways: ort = "ja"
-        case .notDetermined: ort = "offen"
-        default: ort = "nein"
-        }
-        let fotos: String
-        switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
-        case .authorized: fotos = "ja"
-        case .limited: fotos = "teilweise"
-        case .notDetermined: fotos = "offen"
-        default: fotos = "nein"
-        }
-        let mitteilung: String
-        switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
-        case .authorized, .provisional, .ephemeral: mitteilung = "ja"
-        case .notDetermined: mitteilung = "offen"
-        default: mitteilung = "nein"
-        }
-        let sprache: String
-        switch SFSpeechRecognizer.authorizationStatus() {
-        case .authorized: sprache = "ja"
-        case .notDetermined: sprache = "offen"
-        default: sprache = "nein"
-        }
-        return ["kalender": kal(.event), "erinnerungen": kal(.reminder), "kontakte": kontakte, "standort": ort,
-                "kamera": medien(.video), "mikrofon": medien(.audio), "fotos": fotos, "mitteilungen": mitteilung, "sprache": sprache]
     }
 
-    // MARK: Daten
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        let w = blauWarten; blauWarten = nil; w?()
+    }
+
+    private func hausStart() async {
+        guard faehig("com.apple.developer.homekit") else { return }
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async {
+                var fertig = false
+                self.hausWarten = { if !fertig { fertig = true; c.resume() } }
+                if self.haus == nil { let h = HMHomeManager(); h.delegate = self; self.haus = h } else { self.hausWarten?() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 30) { if !fertig { fertig = true; self.hausWarten = nil; c.resume() } }
+            }
+        }
+    }
+
+    func homeManagerDidUpdateHomes(_ manager: HMHomeManager) {
+        let w = hausWarten; hausWarten = nil; w?()
+    }
+
+    func homeManager(_ manager: HMHomeManager, didUpdate status: HMHomeManagerAuthorizationStatus) {
+        if status.contains(.determined) { let w = hausWarten; hausWarten = nil; w?() }
+    }
+
+    private func faceID() async -> (Bool, String) {
+        let c = LAContext(); var f: NSError?
+        guard c.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &f) else {
+            return (false, "Face ID ist nicht verfügbar oder nicht erlaubt.")
+        }
+        do {
+            let ok = try await c.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Nova prüft Face ID.")
+            return (ok, ok ? "Face ID hat dich erkannt." : "Face ID hat abgelehnt.")
+        } catch {
+            return (false, "Face ID abgebrochen.")
+        }
+    }
+
+    private func schritteHeute() async -> Int? {
+        guard CMPedometer.isStepCountingAvailable() else { return nil }
+        return await withCheckedContinuation { (c: CheckedContinuation<Int?, Never>) in
+            schritte.queryPedometerData(from: Calendar.current.startOfDay(for: Date()), to: Date()) { d, _ in
+                c.resume(returning: d?.numberOfSteps.intValue)
+            }
+        }
+    }
+
+    private func netzSuche() async -> Int {
+        await withCheckedContinuation { (c: CheckedContinuation<Int, Never>) in
+            let suche = NWBrowser(for: .bonjour(type: "_airplay._tcp", domain: nil), using: .tcp)
+            var anzahl = 0, abgelehnt = false, fertig = false
+            suche.stateUpdateHandler = { s in
+                if case .waiting = s { abgelehnt = true }
+                if case .failed = s { abgelehnt = true }
+            }
+            suche.browseResultsChangedHandler = { r, _ in anzahl = r.count }
+            suche.start(queue: .main)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                guard !fertig else { return }
+                fertig = true
+                suche.cancel()
+                self.netzStand = anzahl > 0 ? "ja" : (abgelehnt ? "nein" : "gefragt")
+                c.resume(returning: anzahl)
+            }
+        }
+    }
+
+    // MARK: Tests
+    private func teste(_ k: String) async -> (Bool, String) {
+        if await stand(k) == "offen" { await frage(k) }
+        switch k {
+        case "kalender":
+            let n = termine().count
+            return (EKEventStore.authorizationStatus(for: .event) == .fullAccess, "\(n) Termine in den nächsten 14 Tagen gelesen.")
+        case "erinnerungen":
+            let n = await erinnerungen().count
+            return (EKEventStore.authorizationStatus(for: .reminder) == .fullAccess, "\(n) offene Erinnerungen gelesen.")
+        case "kontakte":
+            let s = CNContactStore()
+            let n = (try? s.unifiedContacts(matching: CNContact.predicateForContactsInContainer(withIdentifier: s.defaultContainerIdentifier()),
+                                            keysToFetch: [CNContactGivenNameKey as CNKeyDescriptor]).count) ?? 0
+            return (n > 0, "\(n) Kontakte lesbar.")
+        case "fotos":
+            let n = PHAsset.fetchAssets(with: nil).count
+            return (n > 0, "\(n) Fotos und Videos sichtbar.")
+        case "kamera":
+            let ok = AVCaptureDevice.authorizationStatus(for: .video) == .authorized && AVCaptureDevice.default(for: .video) != nil
+            return (ok, ok ? "Kamera ist bereit." : "Kamera nicht erlaubt.")
+        case "mikrofon":
+            let ok = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+            return (ok, ok ? "Mikrofon ist bereit." : "Mikrofon nicht erlaubt.")
+        case "sprache":
+            let r = SFSpeechRecognizer(locale: Locale(identifier: "de-DE"))
+            let ok = SFSpeechRecognizer.authorizationStatus() == .authorized && (r?.isAvailable ?? false)
+            return (ok, ok ? "Deutsche Spracherkennung ist bereit\(r?.supportsOnDeviceRecognition == true ? ", auch ohne Internet" : "")." : "Spracherkennung nicht verfügbar.")
+        case "standort", "standortImmer":
+            if let o = await standort() { return (true, "Standort ermittelt (auf etwa 1 km gerundet): \(o["lat"] ?? 0), \(o["lon"] ?? 0).") }
+            return (false, "Kein Standort bekommen.")
+        case "mitteilungen":
+            let inhalt = UNMutableNotificationContent()
+            inhalt.title = "Nova"; inhalt.body = "Mitteilungen funktionieren."
+            let r = UNNotificationRequest(identifier: "nova-test", content: inhalt, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false))
+            do { try await UNUserNotificationCenter.current().add(r); return (true, "Testmitteilung kommt in 2 Sekunden.") }
+            catch { return (false, "Mitteilung nicht erlaubt.") }
+        case "bewegung":
+            if let n = await schritteHeute() { return (true, "Heute \(n) Schritte gezählt.") }
+            return (false, "Bewegungsdaten nicht verfügbar.")
+        case "bluetooth":
+            await blauStart()
+            let z: String
+            switch zentrale?.state {
+            case .poweredOn: z = "Bluetooth ist an und nutzbar."
+            case .poweredOff: z = "Erlaubt, aber Bluetooth ist ausgeschaltet."
+            case .unauthorized: z = "Bluetooth nicht erlaubt."
+            default: z = "Bluetooth-Zustand unklar."
+            }
+            return (zentrale?.state == .poweredOn, z)
+        case "lokalesNetz":
+            let n = await netzSuche()
+            return (n > 0, n > 0 ? "\(n) AirPlay-Geräte im Heimnetz gefunden." : "Nichts gefunden (nicht erlaubt oder nicht im WLAN).")
+        case "gesundheit":
+            guard faehig("com.apple.developer.healthkit") else { return (false, "Der App fehlt die Health-Fähigkeit (Signatur).") }
+            guard let typ = HKQuantityType.quantityType(forIdentifier: .stepCount) else { return (false, "Health nicht verfügbar.") }
+            let filter = HKQuery.predicateForSamples(withStart: Calendar.current.startOfDay(for: Date()), end: Date())
+            let n: Double? = await withCheckedContinuation { c in
+                gesundheit.execute(HKStatisticsQuery(quantityType: typ, quantitySamplePredicate: filter, options: .cumulativeSum) { _, s, _ in
+                    c.resume(returning: s?.sumQuantity()?.doubleValue(for: .count()))
+                })
+            }
+            if let n { return (true, "Health: heute \(Int(n)) Schritte.") }
+            return (false, "Health liefert nichts (nicht erlaubt oder keine Daten).")
+        case "home":
+            guard faehig("com.apple.developer.homekit") else { return (false, "Der App fehlt die Home-Fähigkeit (Signatur).") }
+            await hausStart()
+            let homes = haus?.homes ?? []
+            let geraete = homes.reduce(0) { $0 + $1.accessories.count }
+            return (!homes.isEmpty, "\(homes.count) Zuhause mit \(geraete) Geräten sichtbar (nur gelesen, nichts geschaltet).")
+        case "faceid":
+            return await faceID()
+        case "musik":
+            let n = MPMediaQuery.songs().items?.count ?? 0
+            return (MPMediaLibrary.authorizationStatus() == .authorized, "\(n) Titel in deiner Musikmediathek.")
+        case "tracking":
+            let ok = ATTrackingManager.trackingAuthorizationStatus == .authorized
+            return (ok, ok ? "Tracking erlaubt (Nova nutzt es nicht)." : "Tracking abgelehnt, das ist in Ordnung.")
+        case "siri":
+            guard faehig("com.apple.developer.siri") else { return (false, "Der App fehlt die Siri-Fähigkeit (Signatur).") }
+            let ok = INPreferences.siriAuthorizationStatus() == .authorized
+            return (ok, ok ? "Siri darf Nova nutzen." : "Siri nicht erlaubt.")
+        case "nfc":
+            guard faehig("com.apple.developer.nfc.readersession.formats") else { return (false, "Der App fehlt die NFC-Fähigkeit (Signatur).") }
+            guard NFCNDEFReaderSession.readingAvailable else { return (false, "NFC ist auf diesem Gerät nicht verfügbar.") }
+            let text: String = await withCheckedContinuation { c in
+                DispatchQueue.main.async {
+                    var fertig = false
+                    self.nfcWarten = { t in if !fertig { fertig = true; c.resume(returning: t) } }
+                    let s = NFCNDEFReaderSession(delegate: self, queue: nil, invalidateAfterFirstRead: true)
+                    s.alertMessage = "Halte das iPhone an einen NFC-Tag."
+                    self.nfc = s
+                    s.begin()
+                }
+            }
+            return (text.hasPrefix("Tag"), text)
+        default:
+            return (false, "Unbekannt.")
+        }
+    }
+
+    func readerSession(_ session: NFCNDEFReaderSession, didDetectNDEFs messages: [NFCNDEFMessage]) {
+        let w = nfcWarten; nfcWarten = nil; w?("Tag gelesen (\(messages.count) Nachricht\(messages.count == 1 ? "" : "en")).")
+    }
+
+    func readerSession(_ session: NFCNDEFReaderSession, didInvalidateWithError error: Error) {
+        let w = nfcWarten; nfcWarten = nil; w?("NFC funktioniert, aber kein Tag gelesen.")
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler fertig: @escaping (UNNotificationPresentationOptions) -> Void) {
+        fertig([.banner, .sound])
+    }
+
+    // MARK: Daten für Nova
     private func termine() -> [[String: Any]] {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
         let jetzt = Date()
@@ -176,13 +522,14 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
         return ["lat": (o.coordinate.latitude * 100).rounded() / 100, "lon": (o.coordinate.longitude * 100).rounded() / 100]
     }
 
-    /// Schickt Stand und Daten an die Seite. Die Seite leitet sie an den Nova-Server weiter.
+    /// Schickt Erlaubnisse und Daten an die Seite. Die Seite leitet sie an den Nova-Server weiter.
     func melde() async {
-        var d: [String: Any] = ["stand": await stand(), "termine": termine(), "erinnerungen": await erinnerungen(),
+        var d: [String: Any] = ["stand": await standAlle(), "termine": termine(), "erinnerungen": await erinnerungen(),
                                 "geraet": UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"]
         if let o = await standort() { d["ort"] = o }
         guard let roh = try? JSONSerialization.data(withJSONObject: d), let text = String(data: roh, encoding: .utf8) else { return }
         await MainActor.run {
+            guard self.istNova() else { return }
             _ = self.web?.evaluateJavaScript("window.novaGeraet && window.novaGeraet(\(text))", completionHandler: nil)
         }
     }

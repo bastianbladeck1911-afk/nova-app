@@ -36,7 +36,7 @@ jobs:
           umask 077
           mkdir -p "$RUNNER_TEMP/schluessel"
           printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/schluessel/AuthKey_${ASC_KEY_ID}.p8"
-      - name: Archiv bauen (unsigniert; signiert wird beim Export in Apples Cloud)
+      - name: Archiv bauen (nur Ad-hoc-Signatur mit Fähigkeiten; echt signiert wird beim Export in Apples Cloud)
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -44,7 +44,7 @@ jobs:
         run: |
           xcodebuild -project Nova.xcodeproj -scheme Nova -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Nova.xcarchive" archive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES PROVISIONING_PROFILE_SPECIFIER= \
             NOVA_URL="$NOVA_URL" CURRENT_PROJECT_VERSION="${{ github.run_number }}" | tail -40
           test -d "$RUNNER_TEMP/Nova.xcarchive"
       - name: Zu TestFlight hochladen
