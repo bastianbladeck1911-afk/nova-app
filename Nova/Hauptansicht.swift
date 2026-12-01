@@ -62,6 +62,9 @@ struct Hauptansicht: View {
                     .clipShape(.rect(topLeadingRadius: 0, bottomLeadingRadius: 0, bottomTrailingRadius: 34, topTrailingRadius: 34))
                     .shadow(color: .black.opacity(0.5), radius: 30)
                     .offset(x: x)
+                    // geschlossen unsichtbar: sonst blitzt beim Start (Breite noch 0) der farbige Rand der Schublade links auf
+                    .opacity(offen || zug > 0 ? 1 : 0)
+                    .allowsHitTesting(offen)
                     .gesture(DragGesture(minimumDistance: 12).onChanged { zug = min(0, $0.translation.width) }
                         .onEnded { v in withAnimation(.smooth(duration: 0.35)) { if v.translation.width < -breite * 0.25 { stand.aktivitaetOffen = false }; zug = 0 } })
                     .ignoresSafeArea(edges: .bottom)
