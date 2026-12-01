@@ -16,7 +16,7 @@ struct ZuhauseAnsicht: View {
                         ContentUnavailableView("Zuhause nicht erreichbar", systemImage: "house.slash", description: Text(f)).padding(.top, 60)
                     } else if let d = haus.daten {
                         let allgemein = d.szenen.filter { $0.raum.isEmpty }
-                        if !allgemein.isEmpty { szenenLeiste(allgemein).padding(.top, 4) }
+                        if !allgemein.isEmpty { szenenLeiste(allgemein).padding(.top, 2) }
                         ForEach(d.raeume) { r in raum(r, szenen: d.szenen.filter { $0.raum == r.name }) }
                     } else {
                         ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.top, 80)
@@ -44,14 +44,33 @@ struct ZuhauseAnsicht: View {
     }
 
     private func raum(_ r: HausRaum, szenen: [HausSzene]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            let an = r.geraete.filter { $0.art == "light" && $0.an && !$0.gruppe }.count
-            Abschnitt(titel: r.name) {
-                if an > 0 { Text("\(an) an").font(.footnote).foregroundStyle(.white.opacity(0.6)) }
+        let gruppe = r.geraete.first { $0.gruppe && $0.art == "light" }
+        let einzeln = r.geraete.filter { !($0.gruppe && $0.art == "light") }
+        let an = einzeln.filter { $0.art == "light" && $0.an }.count
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(r.name).font(.title3.weight(.semibold))
+                    if an > 0 { Text(an == 1 ? "1 Licht an" : "\(an) Lichter an").font(.caption).foregroundStyle(.white.opacity(0.6)) }
+                }
+                Spacer()
+                if let g = gruppe, g.schaltbar {                // ganzer Raum an/aus – wie in Apple Home
+                    Button { getippt += 1; haus.schalte(g) } label: {
+                        Image(systemName: g.an ? "lightbulb.fill" : "lightbulb")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(g.an ? Color.yellow : .white)
+                            .frame(width: 38, height: 38)
+                            .background(Circle().fill(g.an ? Color.white.opacity(0.9) : .white.opacity(0.14)))
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(g.an ? "\(r.name): alle Lichter aus" : "\(r.name): alle Lichter an")
+                }
             }
+            .padding(.horizontal, 4).padding(.top, 18)
             if !szenen.isEmpty { szenenLeiste(szenen) }
-            LazyVGrid(columns: spalten, spacing: 12) {
-                ForEach(r.geraete) { g in kachel(g) }
+            LazyVGrid(columns: spalten, spacing: 10) {
+                ForEach(einzeln) { g in kachel(g) }
             }
         }
     }
@@ -61,44 +80,46 @@ struct ZuhauseAnsicht: View {
             HStack(spacing: 8) {
                 ForEach(s) { x in
                     Button { getippt += 1; haus.szene(x) } label: {
-                        Label(x.name, systemImage: "sparkles").font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 14).padding(.vertical, 10)
-                            .glassEffect(.regular.interactive(), in: .capsule)
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles").font(.caption.weight(.semibold)).foregroundStyle(.yellow)
+                            Text(x.name).font(.footnote.weight(.semibold))
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Capsule().fill(.white.opacity(0.14)))
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.vertical, 2)
+            .padding(.vertical, 1)
         }
         .scrollIndicators(.hidden)
     }
 
+    /// Kompakte Kachel wie in Apple Home: Symbol links, Name und Zustand rechts. An = hell.
     private func kachel(_ g: HausGeraet) -> some View {
         let hell = g.leuchtet
         return Button { if g.schaltbar { getippt += 1; haus.schalte(g) } else { detail = g } } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Image(systemName: g.symbol)
-                        .font(.title3)
-                        .foregroundStyle(hell ? g.farbe : .white.opacity(0.85))
-                        .frame(width: 40, height: 40)
-                        .background(Circle().fill(hell ? g.farbe.opacity(0.25) : .white.opacity(0.12)))
-                        .contentTransition(.symbolEffect(.replace))
-                    Spacer()
-                    if g.gesperrt { Image(systemName: "lock.fill").font(.caption).foregroundStyle(.white.opacity(0.6)) }
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(g.name).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
-                    Text(g.zustandText).font(.footnote).lineLimit(1)
+            HStack(spacing: 10) {
+                Image(systemName: g.symbol)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(hell ? g.farbe : .white.opacity(0.9))
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(hell ? g.farbe.opacity(0.22) : .white.opacity(0.12)))
+                    .contentTransition(.symbolEffect(.replace))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(g.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(g.zustandText).font(.caption).lineLimit(1)
                         .foregroundStyle(hell ? Color.black.opacity(0.55) : .white.opacity(0.6))
                         .contentTransition(.numericText())
                 }
+                Spacer(minLength: 0)
+                if g.gesperrt { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.white.opacity(0.6)) }
             }
             .foregroundStyle(hell ? Color.black : .white)
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
-            .background { if hell { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white.opacity(0.93)) } }
-            .glassEffect(hell ? .identity : .regular.interactive(), in: .rect(cornerRadius: 22))
+            .padding(.horizontal, 10).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+            .background { if hell { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.white.opacity(0.93)) } }
+            .glassEffect(hell ? .identity : .regular.interactive(), in: .rect(cornerRadius: 18))
             .opacity(g.erreichbar ? 1 : 0.5)
         }
         .buttonStyle(.plain)
