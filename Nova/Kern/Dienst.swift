@@ -37,14 +37,44 @@ struct Projekt: Codable, Identifiable, Hashable {
 struct ProjektDetail: Codable {
     var projekt: Projekt; var verlauf: [Eintrag]; var routinen: [Routine]; var notizen: String
 }
+struct Rueckfrage: Codable, Hashable { var text: String; var optionen: [String] }
 struct Eintrag: Codable, Hashable, Identifiable {
     var zeit: String; var wer: String; var text: String
+    var frage: Rueckfrage?
     var id: String { zeit + wer + String(text.prefix(40)) }
+    init(zeit: String, wer: String, text: String, frage: Rueckfrage? = nil) { self.zeit = zeit; self.wer = wer; self.text = text; self.frage = frage }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        zeit = (try? c.decode(String.self, forKey: .zeit)) ?? ""
+        wer = (try? c.decode(String.self, forKey: .wer)) ?? ""
+        text = (try? c.decode(String.self, forKey: .text)) ?? ""
+        frage = try? c.decode(Rueckfrage.self, forKey: .frage)
+    }
 }
+/// Nachsichtig gelesen: ein unerwartetes Feld vom Server darf nie das ganze Projekt blockieren.
 struct Routine: Codable, Identifiable, Hashable {
     var id: String; var name: String; var text: String?; var aktiv: Bool?; var wolke: String?
     var wann: String?; var laeuft: Bool?; var naechster: String?; var gesperrt: Bool?
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(String.self, forKey: .id)) ?? UUID().uuidString
+        name = (try? c.decode(String.self, forKey: .name)) ?? "Routine"
+        text = try? c.decode(String.self, forKey: .text)
+        aktiv = try? c.decode(Bool.self, forKey: .aktiv)
+        wolke = try? c.decode(String.self, forKey: .wolke)
+        wann = try? c.decode(String.self, forKey: .wann)
+        laeuft = try? c.decode(Bool.self, forKey: .laeuft)
+        naechster = try? c.decode(String.self, forKey: .naechster)
+        gesperrt = (try? c.decode(Bool.self, forKey: .gesperrt)) ?? ((try? c.decode(String.self, forKey: .gesperrt)).map { !$0.isEmpty })
+    }
 }
+/// Ein Auftrag an Nova (läuft, wartet auf Basti, erledigt, fehler) – für die Aktivitäten-Seite.
+struct Auftrag: Codable, Identifiable, Hashable {
+    var id: String; var pid: String; var name: String; var auftrag: String
+    var quelle: String?; var status: String; var stand: String?; var beginn: String; var ende: String?
+    var ergebnis: String?; var frage: Rueckfrage?
+}
+struct AuftragListe: Codable { var auftraege: [Auftrag] }
 struct WolkeStand: Codable, Hashable { var enabled: Bool?; var next_run_at: String?; var last_fired_at: String?; var status: String? }
 struct Einstellungen: Codable {
     var ort: String?; var region: String?; var geraete: [String]?; var dienste: [DienstStand]?; var fassung: String?

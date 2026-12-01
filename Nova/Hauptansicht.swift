@@ -34,7 +34,58 @@ struct Hauptansicht: View {
     @Environment(\.scenePhase) private var phase
     @State private var bereich: Bereich = Hauptansicht.startBereich
 
+    @State private var zug: CGFloat = 0
+
     var body: some View {
+        GeometryReader { geo in
+            let breite = min(geo.size.width * 0.88, 420)
+            let offen = stand.aktivitaetOffen
+            let x = offen ? min(0, zug) : -breite + max(0, zug)
+            ZStack(alignment: .leading) {
+                tabs
+                    .scaleEffect(offen ? 0.96 : 1).blur(radius: offen ? 2 : 0)
+                // dunkler Schleier: antippen schließt
+                Color.black.opacity(Double(max(0, min(1, (breite + x) / breite))) * 0.45)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(offen)
+                    .onTapGesture { schliesse() }
+                // Wischbereich am linken Rand
+                Color.clear.frame(width: 18).contentShape(.rect).ignoresSafeArea()
+                    .allowsHitTesting(!offen)
+                    .gesture(DragGesture(minimumDistance: 8).onChanged { zug = max(0, $0.translation.width) }
+                        .onEnded { v in withAnimation(.smooth(duration: 0.35)) { stand.aktivitaetOffen = v.translation.width > breite * 0.3 || v.predictedEndTranslation.width > breite * 0.6; zug = 0 } })
+                AktivitaetAnsicht(schliessen: schliesse, oeffne: oeffneProjekt)
+                    .frame(width: breite).frame(maxHeight: .infinity)
+                    .background(ProjektGrund())
+                    .clipShape(.rect(topLeadingRadius: 0, bottomLeadingRadius: 0, bottomTrailingRadius: 34, topTrailingRadius: 34))
+                    .shadow(color: .black.opacity(0.5), radius: 30)
+                    .offset(x: x)
+                    .gesture(DragGesture(minimumDistance: 12).onChanged { zug = min(0, $0.translation.width) }
+                        .onEnded { v in withAnimation(.smooth(duration: 0.35)) { if v.translation.width < -breite * 0.25 { stand.aktivitaetOffen = false }; zug = 0 } })
+                    .ignoresSafeArea(edges: .bottom)
+            }
+            .animation(.smooth(duration: 0.35), value: offen)
+        }
+        .ignoresSafeArea()
+        .preferredColorScheme(.dark)
+        .sensoryFeedback(.impact(weight: .light), trigger: stand.aktivitaetOffen)
+        .task {                                             // Aktivität aktuell halten: schnell, solange Nova arbeitet
+            while !Task.isCancelled {
+                await stand.ladeAuftraege()
+                try? await Task.sleep(nanoseconds: (stand.laeuftEtwas || stand.aktivitaetOffen ? 3 : 20) * 1_000_000_000)
+            }
+        }
+    }
+
+    private func schliesse() { withAnimation(.smooth(duration: 0.35)) { stand.aktivitaetOffen = false } }
+
+    private func oeffneProjekt(_ pid: String) {
+        schliesse()
+        bereich = .projekte
+        stand.oeffne(pid)
+    }
+
+    private var tabs: some View {
         TabView(selection: $bereich) {
             Tab("Heute", systemImage: "sun.horizon.fill", value: .heute) { HeuteAnsicht() }
             Tab("Projekte", systemImage: "square.stack.fill", value: .projekte) { ProjekteAnsicht() }

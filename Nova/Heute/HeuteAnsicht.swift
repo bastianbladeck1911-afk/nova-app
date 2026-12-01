@@ -35,6 +35,14 @@ struct HeuteAnsicht: View {
             .navigationTitle(gruss())
             .navigationSubtitle("Basti · " + Zeit.jetzt().formatted(.dateTime.weekday(.wide).day().month(.wide)))
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { withAnimation(.smooth(duration: 0.35)) { stand.aktivitaetOffen = true } } label: {
+                        Image(systemName: stand.laeuftEtwas ? "sparkles" : "list.bullet.below.rectangle")
+                            .symbolEffect(.pulse, isActive: stand.laeuftEtwas)
+                    }
+                    .badge(stand.offeneAktivitaet)
+                    .accessibilityLabel("Aktivität")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { einstellungen = true } label: { Image(systemName: "gearshape") }
                         .accessibilityLabel("Einstellungen")

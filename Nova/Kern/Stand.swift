@@ -14,6 +14,11 @@ final class NovaStand {
     var einstellungen: Einstellungen?
     var verbunden = true
     var hinweis: String?
+    /// Was Nova gerade tut, worauf sie wartet und was fertig ist (Aktivitäten-Seite)
+    var auftraege: [Auftrag] = []
+    /// Geöffnete Projekte (damit die Aktivitäten-Seite direkt in einen Chat springen kann)
+    var projektPfad: [Projekt] = []
+    var aktivitaetOffen = false
     var zugriffStand: [String: String] = [:]
     private(set) var zuletzt: Date?
 
@@ -39,6 +44,34 @@ final class NovaStand {
         }
         await ladeKalender()
         if !Zeit.demo { Task.detached { await Zugriff.shared.melde() } }
+    }
+
+    func ladeAuftraege() async {
+        guard !Zeit.demo, let l = try? await Dienst.shared.hole("/api/auftraege", als: AuftragListe.self) else { return }
+        if l.auftraege != auftraege { withAnimation(.smooth) { auftraege = l.auftraege } }
+    }
+    var laeuftEtwas: Bool { auftraege.contains { $0.status == "laeuft" } }
+    var offeneAktivitaet: Int { auftraege.filter { $0.status != "laeuft" }.count + (laeuftEtwas ? 1 : 0) }
+
+    /// Projekt gesehen: Erledigtes verschwindet von der Aktivitäten-Seite.
+    func gelesen(_ pid: String) async {
+        struct Ok: Decodable { var ok: Bool }
+        _ = try? await Dienst.shared.schicke("/api/projekte/\(pid)/gelesen", [:], als: Ok.self)
+        await ladeAuftraege()
+    }
+
+    /// Antwort an Nova (z. B. Freigabe) ohne den Chat zu öffnen; die Arbeit läuft am Server weiter.
+    func antworte(_ pid: String, _ text: String) {
+        Task {
+            do { for try await _ in Dienst.shared.strom("/api/projekte/\(pid)/nachricht", ["text": text]) {} } catch {}
+            await ladeAuftraege()
+        }
+        Task { try? await Task.sleep(nanoseconds: 800_000_000); await ladeAuftraege() }
+    }
+
+    func oeffne(_ pid: String) {
+        guard let p = projekte.first(where: { $0.id == pid }) else { return }
+        projektPfad = [p]
     }
 
     func ladeEinstellungen() async {

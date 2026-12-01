@@ -3,12 +3,12 @@ import SwiftUI
 
 struct ProjekteAnsicht: View {
     @Environment(NovaStand.self) private var stand
-    @State private var pfad: [Projekt] = []
     @State private var neuFrage = false
     @State private var neuName = ""
 
     var body: some View {
-        NavigationStack(path: $pfad) {
+        @Bindable var stand = stand
+        NavigationStack(path: $stand.projektPfad) {
             ScrollView {
                 LazyVStack(spacing: 12) {
                     ForEach(stand.projekte) { p in
@@ -50,7 +50,7 @@ struct ProjekteAnsicht: View {
         struct Neu: Decodable { var id: String }
         if let r = try? await Dienst.shared.schicke("/api/projekte", ["name": n, "beschreibung": ""], als: Neu.self) {
             await stand.aktualisiere()
-            if let p = stand.projekte.first(where: { $0.id == r.id }) { pfad = [p] }
+            if let p = stand.projekte.first(where: { $0.id == r.id }) { stand.projektPfad = [p] }
         }
     }
 
@@ -58,8 +58,8 @@ struct ProjekteAnsicht: View {
     private func oeffneAusStart() {
         let a = ProcessInfo.processInfo.arguments
         guard Zeit.demo, let i = a.firstIndex(of: "-Projekt"), i + 1 < a.count,
-              let p = stand.projekte.first(where: { $0.id == a[i + 1] }), pfad.isEmpty else { return }
-        pfad = [p]
+              let p = stand.projekte.first(where: { $0.id == a[i + 1] }), stand.projektPfad.isEmpty else { return }
+        stand.projektPfad = [p]
     }
 }
 

@@ -8,6 +8,7 @@ enum Reiter: String, CaseIterable, Identifiable {
 
 struct ProjektAnsicht: View {
     let projekt: Projekt
+    @Environment(NovaStand.self) private var stand
     @State private var reiter: Reiter = .chat
     @State private var detail: ProjektDetail?
     @State private var wolke: [String: WolkeStand] = [:]
@@ -37,7 +38,7 @@ struct ProjektAnsicht: View {
         .navigationTitle(projekt.name)
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.selection, trigger: reiter)
-        .task { await lade() }
+        .task { await lade(); await stand.gelesen(projekt.id) }
         .overlay(alignment: .top) {
             if let f = fehler { Text(f).font(.footnote).padding(10).glassEffect(.regular.tint(.red.opacity(0.3)), in: .capsule).padding(.top, 56) }
         }
@@ -65,6 +66,7 @@ struct ProjektAnsicht: View {
 
 struct ChatAnsicht: View {
     let projekt: Projekt
+    @Environment(NovaStand.self) private var stand
     let verlauf: [Eintrag]
     var neu: () async -> Void
     @State private var eigene: [Eintrag] = []
@@ -88,11 +90,22 @@ struct ChatAnsicht: View {
                             .padding(.top, 40)
                     }
                     ForEach(Array(alle.enumerated()), id: \.offset) { i, e in
-                        Blase(eintrag: e, zeigeZeit: zeigeZeit(i), zeigeName: i == 0 || alle[i - 1].wer != e.wer || zeigeZeit(i))
+                        Blase(eintrag: e, zeigeZeit: zeigeZeit(i), zeigeName: i == 0 || alle[i - 1].wer != e.wer || zeigeZeit(i),
+                              antworten: i == alle.count - 1 && !antwortet ? { wahl in text = wahl; Task { await sende() } } : nil)
                             .id(i)
                     }
                     if antwortet && (alle.last?.wer != "nova" || alle.last?.text.isEmpty == true) {
                         HStack { DenktPunkte(); Spacer() }.padding(.leading, 4).id("denkt")
+                    }
+                    // Nova arbeitet gerade an einem Auftrag dieses Projekts (z. B. von der Uhr): aktuellen Schritt zeigen
+                    if let a = stand.auftraege.first(where: { $0.pid == projekt.id && $0.status == "laeuft" }) {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small).tint(.white)
+                            Text(a.stand?.isEmpty == false ? a.stand! : "Nova arbeitet …").font(.subheadline).foregroundStyle(.white.opacity(0.7))
+                                .contentTransition(.opacity).animation(.smooth, value: a.stand)
+                            Spacer()
+                        }
+                        .padding(.leading, 2).id("arbeitet")
                     }
                 }
                 .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 16)
@@ -102,6 +115,9 @@ struct ChatAnsicht: View {
             .defaultScrollAnchor(.bottom)
             .refreshable { await neu() }
             .onChange(of: alle.count) { withAnimation(.smooth) { leser.scrollTo(alle.count - 1, anchor: .bottom) } }
+            .onChange(of: stand.auftraege.first(where: { $0.pid == projekt.id && $0.status == "laeuft" })?.id) { alt, jetzt in
+                if alt != nil && jetzt == nil { Task { await neu() } }          // Nova ist fertig: Antwort holen
+            }
             .onChange(of: alle.last?.text) { leser.scrollTo(alle.count - 1, anchor: .bottom) }
         }
         .safeAreaInset(edge: .bottom) { eingabe }
@@ -162,6 +178,8 @@ struct Blase: View {
     let eintrag: Eintrag
     var zeigeZeit = false
     var zeigeName = true
+    /// Nur bei der letzten Nachricht: Antworten auf Novas Rückfrage als Knöpfe
+    var antworten: ((String) -> Void)? = nil
     private var meine: Bool { eintrag.wer == "du" }
     /// „[per Uhr] …“ als Symbol statt Text
     private var quelle: (symbol: String, text: String, name: String)? {
@@ -202,6 +220,10 @@ struct Blase: View {
                         Label("Nova", systemImage: "sparkle").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.55))
                     }
                     AntwortText(text: eintrag.text)
+                    if let f = eintrag.frage {
+                        Text(f.text).font(.body.weight(.semibold)).padding(.top, 4)
+                        if let w = antworten { AntwortKnoepfe(optionen: f.optionen, waehle: w).padding(.top, 2) }
+                    }
                 }
                 .padding(.trailing, 24)
             }
