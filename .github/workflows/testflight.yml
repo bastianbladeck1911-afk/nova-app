@@ -1,10 +1,9 @@
 name: TestFlight
 # Baut die Nova-App auf einem Mac bei GitHub, signiert automatisch mit dem App-Store-Connect-Schlüssel
 # und lädt sie zu TestFlight hoch. Schlüssel und Nova-Adresse kommen nur aus Secrets, nie aus dem Repo.
+# Zurzeit nur von Hand: GitHub-Mac-Minuten sind aufgebraucht, gebaut wird bei Codemagic (codemagic.yaml).
 on:
   workflow_dispatch: {}
-  push:
-    branches: [main]
 concurrency:
   group: testflight
   cancel-in-progress: false

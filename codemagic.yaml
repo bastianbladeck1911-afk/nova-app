@@ -1,0 +1,54 @@
+# Nova-App bei Codemagic bauen (Mac mini M2, persönliches Gratis-Kontingent) und zu TestFlight hochladen.
+# Ersetzt den GitHub-Lauf, solange dort keine Mac-Minuten frei sind. Signiert wird beim Export in Apples Cloud.
+# Zugänge kommen nur aus Codemagic (verschlüsselte Variablengruppe „nova“ oder die App-Store-Connect-Anbindung), nie aus dem Repo.
+workflows:
+  testflight:
+    name: Nova · TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: latest
+      groups:
+        - nova            # NOVA_URL, und falls keine Anbindung genutzt wird: ASC_KEY_P8, ASC_KEY_ID, ASC_ISSUER_ID
+    triggering:
+      events: []          # nur von Hand oder über die Codemagic-Schnittstelle
+    scripts:
+      - name: Xcode und Projekt
+        script: |
+          set -eu
+          xcodebuild -version
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen generate
+      - name: App-Store-Connect-Schlüssel bereitlegen
+        script: |
+          set -eu
+          umask 077
+          KID="${ASC_KEY_ID:-${APP_STORE_CONNECT_KEY_IDENTIFIER:-}}"
+          test -n "$KID" || { echo "Kein App-Store-Connect-Schlüssel hinterlegt"; exit 1; }
+          mkdir -p "$CM_BUILD_DIR/.schluessel"
+          printf '%s\n' "${ASC_KEY_P8:-${APP_STORE_CONNECT_PRIVATE_KEY:-}}" > "$CM_BUILD_DIR/.schluessel/AuthKey_${KID}.p8"
+          echo "KID=$KID" >> "$CM_ENV"
+          echo "ISS=${ASC_ISSUER_ID:-${APP_STORE_CONNECT_ISSUER_ID:-}}" >> "$CM_ENV"
+      - name: Archiv bauen (unsigniert, Fähigkeiten vorläufig eingetragen)
+        script: |
+          set -eu
+          NUMMER=$((BUILD_NUMBER + ${NOVA_BUILD_VERSATZ:-40}))
+          xcodebuild -project Nova.xcodeproj -scheme Nova -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$CM_BUILD_DIR/Nova.xcarchive" archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            NOVA_URL="$NOVA_URL" CURRENT_PROJECT_VERSION="$NUMMER" | tail -40
+          app="$(ls -d "$CM_BUILD_DIR/Nova.xcarchive/Products/Applications/"*.app)"
+          ls "$app"/Watch "$app"/PlugIns 2>/dev/null || true
+          for e in "$app"/PlugIns/*.appex "$app"/Watch/*.app; do [ -d "$e" ] && codesign --force --sign - --timestamp=none "$e"; done
+          codesign --force --sign - --entitlements Nova/Nova.entitlements --timestamp=none "$app"
+          echo "Build-Nummer: $NUMMER"
+      - name: Zu TestFlight hochladen
+        script: |
+          set -eu
+          xcodebuild -exportArchive -archivePath "$CM_BUILD_DIR/Nova.xcarchive" \
+            -exportOptionsPlist ExportOptions.plist -exportPath "$CM_BUILD_DIR/aus" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$CM_BUILD_DIR/.schluessel/AuthKey_${KID}.p8" \
+            -authenticationKeyID "$KID" -authenticationKeyIssuerID "$ISS" | tail -40
+      - name: Schlüssel entfernen
+        script: rm -rf "$CM_BUILD_DIR/.schluessel"
