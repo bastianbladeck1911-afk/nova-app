@@ -124,3 +124,25 @@ final class Bote: NSObject, ObservableObject, WCSessionDelegate, AVAudioRecorder
         DispatchQueue.main.async { self.stand = t; self.fehler = f }
     }
 }
+
+// MARK: Aktionstaste (Apple Watch Ultra) und Kurzbefehle: „Mit Nova sprechen“ öffnet Nova und nimmt sofort auf.
+import AppIntents
+
+struct MitNovaSprechen: AppIntent {
+    static let title: LocalizedStringResource = "Mit Nova sprechen"
+    static let description = IntentDescription("Öffnet Nova auf der Uhr und startet sofort die Aufnahme.")
+    static let openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        if !Bote.shared.nimmtAuf { Bote.shared.start() }
+        return .result()
+    }
+}
+
+struct NovaUhrKurzbefehle: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: MitNovaSprechen(), phrases: ["Mit \(.applicationName) sprechen", "\(.applicationName) zuhören"],
+                    shortTitle: "Mit Nova sprechen", systemImageName: "mic.fill")
+    }
+}
