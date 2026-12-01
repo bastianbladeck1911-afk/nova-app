@@ -22,7 +22,8 @@ struct FragNova: AppIntent {
 struct NovaKurzbefehle: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: FragNova(),
-                    phrases: ["Frag \(.applicationName)", "\(.applicationName) fragen", "Frage an \(.applicationName)"],
+                    phrases: ["Frag \(.applicationName)", "\(.applicationName) fragen", "Frage an \(.applicationName)", "Sprich mit \(.applicationName)",
+                              "\(.applicationName) Frage", "Ich habe eine Frage an \(.applicationName)", "Öffne \(.applicationName) Frage"],
                     shortTitle: "Frag Nova", systemImageName: "sparkles")
     }
 }
