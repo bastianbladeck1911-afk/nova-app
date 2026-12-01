@@ -22,6 +22,7 @@ struct GlasGruppe<Inhalt: View>: View {
     var body: some View {
         VStack(spacing: 0) { inhalt }
             .glassEffect(.regular, in: .rect(cornerRadius: 26))
+            .einschweben()
     }
 }
 

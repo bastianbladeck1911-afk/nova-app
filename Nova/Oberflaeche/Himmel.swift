@@ -65,6 +65,7 @@ struct Himmel: View {
                 [0, 1], [0.5 - a, 1], [1, 1],
             ], colors: f.oben + f.mitte + f.unten)
         }
+        .overlay { Wetterteilchen(art: Wetterteilchen.fuer(lage: lage, stunde: Calendar.current.component(.hour, from: Zeit.jetzt()))) }
         .overlay { if gedimmt { Color.black.opacity(0.35) } }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 1.2), value: lage)

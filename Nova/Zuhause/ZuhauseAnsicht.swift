@@ -74,7 +74,7 @@ struct ZuhauseAnsicht: View {
             .padding(.horizontal, 4).padding(.top, 18)
             if !szenen.isEmpty { szenenLeiste(szenen) }
             LazyVGrid(columns: spalten, spacing: 10) {
-                ForEach(einzeln) { g in kachel(g) }
+                ForEach(einzeln) { g in kachel(g).einschweben() }
             }
         }
     }
@@ -114,6 +114,7 @@ struct ZuhauseAnsicht: View {
                     .frame(width: 34, height: 34)
                     .background(Circle().fill(hell ? g.farbe.opacity(0.22) : .white.opacity(0.12)))
                     .contentTransition(.symbolEffect(.replace))
+                    .symbolEffect(.bounce, value: g.an)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(g.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                     Text(g.zustandText).font(.caption).lineLimit(1)

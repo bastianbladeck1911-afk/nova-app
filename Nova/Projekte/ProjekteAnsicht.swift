@@ -4,6 +4,7 @@ import SwiftUI
 struct ProjekteAnsicht: View {
     @Environment(NovaStand.self) private var stand
     @State private var neuFrage = false
+    @Namespace private var zoom
     @State private var neuName = ""
 
     var body: some View {
@@ -12,8 +13,11 @@ struct ProjekteAnsicht: View {
             ScrollView {
                 LazyVStack(spacing: 12) {
                     ForEach(stand.projekte) { p in
-                        NavigationLink(value: p) { ProjektKarte(projekt: p) }
-                            .buttonStyle(.plain)
+                        NavigationLink(value: p) {
+                            ProjektKarte(projekt: p).matchedTransitionSource(id: p.id, in: zoom)
+                        }
+                        .buttonStyle(.plain)
+                        .einschweben()
                     }
                     if stand.projekte.isEmpty {
                         ContentUnavailableView("Noch keine Projekte", systemImage: "square.stack", description: Text("Leg oben rechts ein neues an."))
@@ -27,7 +31,9 @@ struct ProjekteAnsicht: View {
             .refreshable { await stand.aktualisiere() }
             .background { ProjektGrund() }
             .navigationTitle("Projekte")
-            .navigationDestination(for: Projekt.self) { ProjektAnsicht(projekt: $0) }
+            .navigationDestination(for: Projekt.self) { p in
+                ProjektAnsicht(projekt: p).navigationTransition(.zoom(sourceID: p.id, in: zoom))     // Karte wächst in das Projekt
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { neuName = ""; neuFrage = true } label: { Image(systemName: "plus") }.accessibilityLabel("Neues Projekt")
