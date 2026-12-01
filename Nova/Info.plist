@@ -64,5 +64,7 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSFocusStatusUsageDescription</key>
+	<string>Nova sieht, ob ein Fokus aktiv ist, und meldet sich dann nur bei Wichtigem.</string>
 </dict>
 </plist>

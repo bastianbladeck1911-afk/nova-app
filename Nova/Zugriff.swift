@@ -325,7 +325,8 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
                 _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge, .criticalAlert])
             }
         case "fokus":
-            if faehig("com.apple.developer.usernotifications.communication") {
+            if faehig("com.apple.developer.usernotifications.communication"),
+               Bundle.main.object(forInfoDictionaryKey: "NSFocusStatusUsageDescription") != nil {   // ohne Erklärungstext beendet iOS die App
                 await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in INFocusStatusCenter.default.requestAuthorization { _ in c.resume() } }
             }
         case "wlan":
