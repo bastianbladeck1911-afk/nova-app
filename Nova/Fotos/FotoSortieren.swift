@@ -161,6 +161,12 @@ enum FotoAblage {
     }
 
     /// Die Übersicht aller Kopien als Tabelle (öffnet sich auch in Excel und Numbers).
+    /// Tabellenzelle entschärfen: Text, der mit = + - @ oder Tab beginnt, würde Excel/Numbers als Formel lesen.
+    static func zelle(_ t: String) -> String {
+        guard let erstes = t.first, "=+-@\t\r".contains(erstes) else { return t }
+        return "'" + t
+    }
+
     static func schreibeListe(_ bilder: [FotoOrt], nach wurzel: URL) {
         let f = DateFormatter()
         f.locale = Locale(identifier: "de_DE")
@@ -170,7 +176,7 @@ enum FotoAblage {
             let wann: String = o.datum.map { f.string(from: $0) } ?? ""
             for datei in o.dateien ?? [] {
                 let felder: [String] = [datei, o.kategorie, wann, o.stichworte.joined(separator: ", ")]
-                zeilen.append(felder.map { "\"" + $0.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }.joined(separator: ";"))
+                zeilen.append(felder.map { "\"" + Self.zelle($0).replacingOccurrences(of: "\"", with: "\"\"") + "\"" }.joined(separator: ";"))
             }
         }
         zeilen.sort()
