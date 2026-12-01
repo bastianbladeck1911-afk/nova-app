@@ -78,6 +78,7 @@ struct AuftragListe: Codable { var auftraege: [Auftrag] }
 struct WolkeStand: Codable, Hashable { var enabled: Bool?; var next_run_at: String?; var last_fired_at: String?; var status: String? }
 struct Einstellungen: Codable {
     var ort: String?; var region: String?; var geraete: [String]?; var dienste: [DienstStand]?; var fassung: String?
+    var anruf_bei_fragen: Bool?
 }
 struct DienstStand: Codable, Hashable, Identifiable { var name: String; var laeuft: Bool; var id: String { name } }
 

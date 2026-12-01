@@ -7,6 +7,7 @@ private let grund = UIColor(red: 0.043, green: 0.039, blue: 0.051, alpha: 1)
 @main
 struct NovaApp: App {
     @State private var stand = NovaStand()
+    @UIApplicationDelegateAdaptor(NovaAppDelegat.self) private var delegat      // Push-Marke, Mitteilungen, Anrufe
 
     init() { UhrEmpfang.shared.starte() }              // Sprachnachrichten von der Apple Watch annehmen
 

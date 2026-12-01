@@ -71,6 +71,9 @@ struct Hauptansicht: View {
         }
         .preferredColorScheme(.dark)
         .sensoryFeedback(.impact(weight: .light), trigger: stand.aktivitaetOffen)
+        .onReceive(NotificationCenter.default.publisher(for: .novaOeffneProjekt)) { n in
+            if let pid = n.object as? String { oeffneProjekt(pid) }      // Mitteilung angetippt
+        }
         .task {                                             // Aktivität aktuell halten: schnell, solange Nova arbeitet
             while !Task.isCancelled {
                 await stand.ladeAuftraege()

@@ -18,6 +18,12 @@ struct EinstellungenAnsicht: View {
                     NavigationLink { WohnortAnsicht() } label: { zeile("house.fill", .orange, "Wohnort", stand.einstellungen?.ort ?? "") }
                 }
                 Section {
+                    Toggle(isOn: Binding(get: { stand.einstellungen?.anruf_bei_fragen ?? true }, set: { neu in
+                        stand.einstellungen?.anruf_bei_fragen = neu
+                        Task { struct E: Decodable { var ort: String? }; _ = try? await Dienst.shared.schicke("/api/einstellungen", ["anruf_bei_fragen": neu], als: E.self) }
+                    })) { zeile("phone.fill", .green, "Bei Fragen anrufen", "") }
+                } footer: { Text("Braucht Nova eine Entscheidung, klingelt dein iPhone. Sonst kommt nur eine Mitteilung mit Antwort-Knöpfen.") }
+                Section {
                     NavigationLink { GeraeteAnsicht() } label: { zeile("iphone", .gray, "Geräte", "\(stand.einstellungen?.geraete?.count ?? 0)") }
                     NavigationLink { DiensteAnsicht() } label: {
                         let aus = (stand.einstellungen?.dienste ?? []).filter { !$0.laeuft }.count
