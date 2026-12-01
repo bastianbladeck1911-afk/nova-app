@@ -8,11 +8,21 @@ private let grund = UIColor(red: 0.043, green: 0.039, blue: 0.051, alpha: 1)
 struct NovaApp: App {
     var body: some Scene {
         WindowGroup {
-            NovaWeb()
-                .ignoresSafeArea()
-                .background(Color(grund))
-                .preferredColorScheme(.dark)
+            #if DEBUG
+            if let e = Entwurf.aktiv {                        // Gestaltungsentwürfe (nur Debug-Bau im Simulator)
+                if #available(iOS 26.0, *) { EntwurfHuelle(art: e) } else { Text("Entwurf braucht iOS 26") }
+            } else { haupt }
+            #else
+            haupt
+            #endif
         }
+    }
+
+    private var haupt: some View {
+        NovaWeb()
+            .ignoresSafeArea()
+            .background(Color(grund))
+            .preferredColorScheme(.dark)
     }
 }
 
