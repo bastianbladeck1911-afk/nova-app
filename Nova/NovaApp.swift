@@ -8,6 +8,8 @@ private let grund = UIColor(red: 0.043, green: 0.039, blue: 0.051, alpha: 1)
 struct NovaApp: App {
     @State private var stand = NovaStand()
 
+    init() { UhrEmpfang.shared.starte() }              // Sprachnachrichten von der Apple Watch annehmen
+
     var body: some Scene {
         WindowGroup {
             Hauptansicht().environment(stand)

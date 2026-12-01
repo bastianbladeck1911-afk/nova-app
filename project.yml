@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: de.basti
   deploymentTarget:
     iOS: "26.0"
+    watchOS: "11.0"
 settings:
   base:
     DEVELOPMENT_TEAM: 78WM6897A4
@@ -25,3 +26,16 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         ENABLE_USER_SCRIPT_SANDBOXING: YES
         CODE_SIGN_ENTITLEMENTS: Nova/Nova.entitlements
+    dependencies:
+      - target: NovaUhr
+  NovaUhr:
+    type: application
+    platform: watchOS
+    sources: [NovaUhr]
+    settings:
+      base:
+        PRODUCT_NAME: NovaUhr
+        PRODUCT_BUNDLE_IDENTIFIER: de.basti.nova.watchkitapp
+        INFOPLIST_FILE: NovaUhr/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SKIP_INSTALL: YES

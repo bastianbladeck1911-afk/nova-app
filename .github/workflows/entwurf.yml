@@ -1,9 +1,8 @@
 name: Entwurfsbilder
 # Baut die App für den iPhone-Simulator (Debug, ohne Schlüssel, ohne Nova-Adresse) und fotografiert die Gestaltungsentwürfe.
+# Nur noch von Hand (Basti, 01.12.2026: Bilder über GitHub dauern zu lange; Sichtprüfung macht er am iPhone)
 on:
   workflow_dispatch: {}
-  push:
-    branches: ["entwurf/**", "native/**"]
 concurrency:
   group: entwurf
   cancel-in-progress: true
