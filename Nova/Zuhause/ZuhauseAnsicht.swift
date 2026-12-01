@@ -91,12 +91,21 @@ struct ZuhauseAnsicht: View {
         }
     }
 
+    /// Zählt, was als Kachel leuchtet: einzelne Lampen, eigene Gruppen und Raumlampen ohne Einzellampen (Küche, Essen).
+    static func lichterAn(_ d: HausDaten) -> Int {
+        var n = 0
+        for r in d.raeume {
+            let nurRaumlicht: Bool = !r.geraete.contains { $0.art == "light" && !$0.istRaumlicht }
+            for g in r.geraete where g.art == "light" && g.an && r.name != "Weitere Geräte" {
+                if g.istRaumlicht { if nurRaumlicht { n += 1 } } else { n += 1 }
+            }
+        }
+        return n
+    }
+
     /// Auf einen Blick wie in Apple Home: wie viele Lichter an sind (tippen = alles aus), Temperaturen.
     private func ueberblick(_ d: HausDaten) -> some View {
-        let lichter = d.raeume.flatMap(\.geraete).filter { $0.art == "light" && $0.an && !$0.gruppe }
-        let anGruppen = d.raeume.flatMap(\.geraete).filter { $0.art == "light" && $0.an && $0.gruppe && !$0.istRaumlicht && $0.id.hasPrefix("gruppe.") }
-        let anzahl = lichter.count + anGruppen.count + d.raeume.filter { r in r.geraete.allSatisfy { $0.istRaumlicht || $0.art != "light" } }
-            .flatMap(\.geraete).filter { $0.istRaumlicht && $0.an }.count
+        let anzahl: Int = Self.lichterAn(d)
         let wohnung = d.raeume.first { $0.name == "Weitere Geräte" }?.geraete.first { $0.art == "light" && $0.gruppe }
         return ScrollView(.horizontal) {
             HStack(spacing: 8) {
@@ -224,6 +233,10 @@ struct GeraetBlatt: View {
     @State private var eigeneFarbe: Color = .orange
 
     private var g: HausGeraet? { haus.daten?.raeume.flatMap(\.geraete).first { $0.id == geraetID } }
+    private var hintergrund: Color {
+        guard let g, g.leuchtet else { return .clear }
+        return g.lichtfarbe.opacity(0.18)
+    }
     private static let farben: [(String, Double, Double)] = [("Rot", 0, 100), ("Orange", 28, 100), ("Gelb", 50, 90), ("Grün", 120, 80),
                                                              ("Türkis", 175, 80), ("Blau", 225, 90), ("Lila", 275, 85), ("Rosa", 320, 70)]
     private static let weiss: [(String, Int)] = [("Kerze", 2200), ("Warm", 2700), ("Neutral", 4000), ("Tageslicht", 6000)]
@@ -247,7 +260,7 @@ struct GeraetBlatt: View {
                     .padding(20)
                 }
             }
-            .background { (g?.leuchtet == true ? g!.lichtfarbe.opacity(0.18) : Color.clear).ignoresSafeArea().animation(.smooth, value: g?.lichtfarbe) }
+            .background { hintergrund.ignoresSafeArea().animation(.smooth, value: hintergrund) }
             .navigationTitle(g?.name ?? "Gerät").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { zu() } } }
         }
@@ -288,7 +301,8 @@ struct GeraetBlatt: View {
                 Image(systemName: g.an ? "lightbulb.fill" : "lightbulb").font(.title2).foregroundStyle(g.an ? .black.opacity(0.6) : .white.opacity(0.7)).padding(.bottom, 22)
             }
             .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                hell = max(1, min(100, (1 - v.location.y / h) * 100))
+                let anteilNeu: Double = Double(1 - v.location.y / h)
+                hell = max(1, min(100, anteilNeu * 100))
                 if Date().timeIntervalSince(zuletztGesendet) > 0.2 {           // während des Ziehens 5× pro Sekunde senden
                     zuletztGesendet = Date(); haus.schalte(g, aktion: "helligkeit", wert: Int(hell))
                 }
@@ -305,20 +319,23 @@ struct GeraetBlatt: View {
         }
     }
 
+    private func weissKreis(_ g: HausGeraet, name: String, k: Int) -> some View {
+        let aktiv: Bool = g.licht?.hs == nil && abs((g.licht?.kelvin ?? 0) - k) < 250
+        let rand: CGFloat = aktiv ? 3 : 0
+        return Button { kelvin = Double(k); haus.schalte(g, aktion: "farbtemperatur", wert: k) } label: {
+            VStack(spacing: 6) {
+                Circle().fill(LichtDaten.farbe(kelvin: k)).frame(width: 46, height: 46).overlay(Circle().strokeBorder(.white, lineWidth: rand))
+                Text(name).font(.caption2)
+            }
+        }
+        .buttonStyle(.plain).frame(maxWidth: .infinity)
+    }
+
     private func weisstoene(_ g: HausGeraet) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Weißtöne").font(.headline)
             HStack(spacing: 14) {
-                ForEach(Self.weiss, id: \.1) { name, k in
-                    let aktiv = g.licht?.hs == nil && abs((g.licht?.kelvin ?? 0) - k) < 250
-                    Button { kelvin = Double(k); haus.schalte(g, aktion: "farbtemperatur", wert: k) } label: {
-                        VStack(spacing: 6) {
-                            Circle().fill(LichtDaten.farbe(kelvin: k)).frame(width: 46, height: 46)
-                                .overlay(Circle().strokeBorder(.white, lineWidth: aktiv ? 3 : 0))
-                            Text(name).font(.caption2)
-                        }
-                    }.buttonStyle(.plain).frame(maxWidth: .infinity)
-                }
+                ForEach(Self.weiss, id: \.1) { w in weissKreis(g, name: w.0, k: w.1) }
             }
             Slider(value: $kelvin, in: Double(g.licht?.kmin ?? 2200)...Double(g.licht?.kmax ?? 6500), step: 100) { e in
                 if !e { haus.schalte(g, aktion: "farbtemperatur", wert: Int(kelvin)) }
@@ -328,17 +345,26 @@ struct GeraetBlatt: View {
         .padding(16).glassEffect(.regular, in: .rect(cornerRadius: 22))
     }
 
+    private func istAktiv(_ g: HausGeraet, h: Double) -> Bool {
+        guard let hs = g.licht?.hs, hs.count == 2 else { return false }
+        return abs(hs[0] - h) < 12 && hs[1] > 30
+    }
+
+    private func farbKreis(_ g: HausGeraet, name: String, h: Double, sat: Double) -> some View {
+        let farbe = Color(hue: h / 360, saturation: sat / 100, brightness: 1)
+        let rand: CGFloat = istAktiv(g, h: h) ? 3 : 0
+        let werte: [Double] = [h, sat]
+        return Button { haus.schalte(g, aktion: "farbe", wert: werte) } label: {
+            Circle().fill(farbe).frame(width: 46, height: 46).overlay(Circle().strokeBorder(.white, lineWidth: rand))
+        }
+        .buttonStyle(.plain).accessibilityLabel(name)
+    }
+
     private func farbwahl(_ g: HausGeraet) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Farben").font(.headline)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 14) {
-                ForEach(Self.farben, id: \.0) { name, h, sat in
-                    let aktiv = (g.licht?.hs).map { abs($0[0] - h) < 12 && $0[1] > 30 } ?? false
-                    Button { haus.schalte(g, aktion: "farbe", wert: [h, sat]) } label: {
-                        Circle().fill(Color(hue: h / 360, saturation: sat / 100, brightness: 1)).frame(width: 46, height: 46)
-                            .overlay(Circle().strokeBorder(.white, lineWidth: aktiv ? 3 : 0))
-                    }.buttonStyle(.plain).accessibilityLabel(name)
-                }
+                ForEach(Self.farben, id: \.0) { f in farbKreis(g, name: f.0, h: f.1, sat: f.2) }
             }
             ColorPicker("Eigene Farbe", selection: $eigeneFarbe, supportsOpacity: false)
                 .onChange(of: eigeneFarbe) { _, f in
