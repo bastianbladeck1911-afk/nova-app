@@ -29,7 +29,7 @@ struct HausGeraet: Codable, Identifiable, Hashable {
         switch art { case "light": return .yellow; case "switch": return .green; case "climate": return .orange
         case "media_player": return .purple; case "cover": return .blue; default: return .cyan }
     }
-    var schaltbar: Bool { ["light", "switch", "fan", "media_player", "cover"].contains(art) && !gesperrt && erreichbar }
+    var schaltbar: Bool { ["light", "fan", "media_player", "cover"].contains(art) && !gesperrt && erreichbar }   // Schalter/Steckdosen nie
     var leuchtet: Bool { schaltbar && an }
     var zustandText: String {
         if gesperrt { return "Gesperrt" }
