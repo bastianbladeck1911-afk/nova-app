@@ -50,13 +50,16 @@ jobs:
         run: |
           xcrun simctl install "$GERAET" bau/Build/Products/Debug-iphonesimulator/Nova.app
           mkdir -p bilder
-          for e in glas atmosphaere butler; do
+          # je Zeile: Bildname, dann die Startargumente
+          while read -r name args; do
+            [ -n "$name" ] || continue
             xcrun simctl terminate "$GERAET" de.basti.nova 2>/dev/null || true
-            xcrun simctl launch "$GERAET" de.basti.nova -Entwurf "$e"
+            # shellcheck disable=SC2086
+            xcrun simctl launch "$GERAET" de.basti.nova $args
             sleep 12
-            pgrep -f "Nova.app/Nova" >/dev/null || { echo "App ist bei $e nicht mehr am Laufen"; exit 1; }
-            xcrun simctl io "$GERAET" screenshot "bilder/$e.png"
-          done
+            pgrep -f "Nova.app/Nova" >/dev/null || { echo "App ist bei $name nicht mehr am Laufen"; exit 1; }
+            xcrun simctl io "$GERAET" screenshot "bilder/$name.png"
+          done < entwurf-bilder.txt
       - uses: actions/upload-artifact@v4
         with:
           name: entwurfsbilder

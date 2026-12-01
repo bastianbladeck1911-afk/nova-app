@@ -4,7 +4,7 @@
 import SwiftUI
 
 enum Entwurf: String {
-    case glas, atmosphaere, butler
+    case glas, atmosphaere, butler, mischung
 
     static var aktiv: Entwurf? {
         let a = ProcessInfo.processInfo.arguments
@@ -75,6 +75,7 @@ struct EntwurfHuelle: View {
         case .glas: HeuteGlas()
         case .atmosphaere: HeuteAtmosphaere()
         case .butler: HeuteButler()
+        case .mischung: HeuteMischung()
         }
     }
 }
