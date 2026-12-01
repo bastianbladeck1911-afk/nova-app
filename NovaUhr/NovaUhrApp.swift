@@ -99,7 +99,13 @@ final class Bote: NSObject, ObservableObject, WCSessionDelegate, AVAudioRecorder
         let s = WCSession.default
         guard s.activationState == .activated else { setze("Keine Verbindung zum iPhone.", fehler: true); return }
         s.transferFile(r.url, metadata: ["art": "sprache", "zeit": Date().timeIntervalSince1970])
-        setze(s.isReachable ? "Wird übergeben …" : "Geht los, sobald dein iPhone erreichbar ist.", fehler: false)
+        // Eine Datei allein weckt die iPhone-App nicht – eine kurze Nachricht schon. Dann holt sie die Aufnahme ab.
+        if s.isReachable {
+            s.sendMessage(["art": "wecken"], replyHandler: { _ in }, errorHandler: { _ in })
+            setze("Wird übergeben …", fehler: false)
+        } else {
+            setze("Geht los, sobald dein iPhone erreichbar ist.", fehler: false)
+        }
     }
 
     // Das iPhone meldet zurück, was angekommen ist

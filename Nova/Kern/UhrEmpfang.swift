@@ -70,6 +70,13 @@ final class UhrEmpfang: NSObject, WCSessionDelegate {
 
     // Text von der Uhr (falls einmal getippt)
     func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        if message["art"] as? String == "wecken" {
+            // Die Uhr hat gerade eine Aufnahme geschickt: wach bleiben, bis sie da und verarbeitet ist
+            let aufgabe = UIApplication.shared.beginBackgroundTask(withName: "Nova-Uhr-Wecken")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 25) { UIApplication.shared.endBackgroundTask(aufgabe) }
+            replyHandler(["ok": true])
+            return
+        }
         Task { replyHandler(await weiter(message["text"] as? String ?? "")) }
     }
 
