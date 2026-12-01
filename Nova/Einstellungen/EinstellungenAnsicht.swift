@@ -17,6 +17,7 @@ struct EinstellungenAnsicht: View {
                     }
                     NavigationLink { WohnortAnsicht() } label: { zeile("house.fill", .orange, "Wohnort", stand.einstellungen?.ort ?? "") }
                     NavigationLink { DateienAnsicht() } label: { zeile("folder.fill", .blue, "Dateien", Dateien.shared.freigaben.isEmpty ? "" : "\(Dateien.shared.freigaben.count)") }
+                    NavigationLink { FotoAufraeumenAnsicht() } label: { zeile("photo.on.rectangle", .pink, "Fotos aufräumen", "") }
                 }
                 Section {
                     Toggle(isOn: Binding(get: { stand.einstellungen?.anruf_bei_fragen ?? true }, set: { neu in

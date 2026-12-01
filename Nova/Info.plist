@@ -28,7 +28,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key><string>Nova zeigt das Wetter und Orte dort, wo du gerade bist.</string>
 	<key>NSCameraUsageDescription</key><string>Du kannst Nova Fotos zeigen, zum Beispiel von Dokumenten.</string>
 	<key>NSMicrophoneUsageDescription</key><string>Du kannst mit Nova sprechen.</string>
-	<key>NSPhotoLibraryUsageDescription</key><string>Du kannst Nova Bilder aus deinen Fotos geben.</string>
+	<key>NSPhotoLibraryUsageDescription</key><string>Du kannst Nova Bilder aus deinen Fotos geben. Beim Aufräumen sucht Nova auf dem iPhone in deinen Bildschirmfotos und löscht nur, was du bestätigst.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key><string>Nova kann Bilder in deine Fotos sichern.</string>
 	<key>NSSpeechRecognitionUsageDescription</key><string>Nova versteht, was du sagst.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key><string>Nova kann dich an Orte erinnern, auch wenn die App zu ist.</string>
