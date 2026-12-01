@@ -225,7 +225,7 @@ struct MeldungenAnsicht: View {
                                        farbe: w.status == "SUCCEEDED" ? .green : w.status == nil ? .gray : .orange)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(r.name).font(.body.weight(.semibold))
-                                    Text(w.last_fired_at.flatMap(Zeit.lies).map { "zuletzt " + $Zeit.relativ(0) } ?? "noch nicht gelaufen")
+                                    Text(w.last_fired_at.flatMap(Zeit.lies).map { "zuletzt " + Zeit.relativ($0) } ?? "noch nicht gelaufen")
                                         .font(.subheadline).foregroundStyle(.white.opacity(0.7))
                                 }
                             }

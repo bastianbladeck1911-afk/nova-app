@@ -45,7 +45,8 @@ jobs:
           xcodebuild -project Nova.xcodeproj -scheme Nova -configuration Debug -sdk iphonesimulator \
             -destination "id=$GERAET" -derivedDataPath bau \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
-            NOVA_URL="https://beispiel.invalid" build | tail -30
+            NOVA_URL="https://beispiel.invalid" build > bau.log 2>&1 || { grep -E "error:" bau.log | sort -u | head -60; exit 1; }
+          tail -3 bau.log
       - name: Fotografieren
         run: |
           xcrun simctl install "$GERAET" bau/Build/Products/Debug-iphonesimulator/Nova.app
