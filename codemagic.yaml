@@ -11,7 +11,11 @@ workflows:
       groups:
         - nova            # NOVA_URL, und falls keine Anbindung genutzt wird: ASC_KEY_P8, ASC_KEY_ID, ASC_ISSUER_ID
     triggering:
-      events: []          # nur von Hand oder über die Codemagic-Schnittstelle
+      events: [push]      # wie früher bei GitHub: jeder Stand auf main wird automatisch gebaut
+      branch_patterns:
+        - pattern: main
+          include: true
+      cancel_previous_builds: true
     scripts:
       - name: Xcode und Projekt
         script: |
