@@ -158,7 +158,7 @@ struct Blase: View {
     var body: some View {
         VStack(alignment: meine ? .trailing : .leading, spacing: 4) {
             if zeigeZeit, let d = Zeit.lies(eintrag.zeit) {
-                Text(d.formatted(.dateTime.weekday(.abbreviated).hour().minute())).font(.caption2).foregroundStyle(.white.opacity(0.5))
+                Text(Zeit.tagUhr(d)).font(.caption2).foregroundStyle(.white.opacity(0.5))
                     .frame(maxWidth: .infinity)
             }
             HStack {
@@ -168,7 +168,7 @@ struct Blase: View {
                     else { Text(markdown(eintrag.text)).textSelection(.enabled) }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
-                .background { if meine { RoundedRectangle(cornerRadius: 20).fill(Color.accentColor.gradient) } }
+                .background { if meine { RoundedRectangle(cornerRadius: 20).fill(Color.blue.gradient) } }
                 .glassEffect(meine ? .identity : .regular, in: .rect(cornerRadius: 20))
                 if !meine { Spacer(minLength: 50) }
             }
@@ -239,7 +239,7 @@ struct MeldungenAnsicht: View {
                 ForEach(ergebnisse) { e in
                     VStack(alignment: .leading, spacing: 6) {
                         if let d = Zeit.lies(e.zeit) {
-                            Text(d.formatted(.dateTime.weekday(.wide).day().month().hour().minute())).font(.caption).foregroundStyle(.white.opacity(0.55))
+                            Text(Zeit.tagUhr(d, lang: true)).font(.caption).foregroundStyle(.white.opacity(0.55))
                         }
                         Text(markdown(e.text)).font(.subheadline)
                     }

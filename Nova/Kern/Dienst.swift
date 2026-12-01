@@ -82,6 +82,10 @@ enum Zeit {
     static func iso(_ d: Date) -> String { a.string(from: d) }
     private static let uhrFormat: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "HH:mm"; return f }()
     private static let relativFormat: RelativeDateTimeFormatter = { let f = RelativeDateTimeFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateTimeStyle = .named; return f }()
+    private static let tagKurz: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "EEE HH:mm"; return f }()
+    private static let tagLang: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "de_DE"); f.dateFormat = "EEEE, d. MMMM, HH:mm"; return f }()
+    /// „Di. 08:06“ bzw. „Dienstag, 1. Dezember, 08:06“.
+    static func tagUhr(_ d: Date, lang: Bool = false) -> String { (lang ? tagLang : tagKurz).string(from: d) }
     /// Immer 24-Stunden-Uhr, z. B. 13:00.
     static func uhr(_ d: Date) -> String { uhrFormat.string(from: d) }
     /// „vor 2 Stunden“, „gestern“ – gemessen an Novas Jetzt (im Beispielmodus 9:41).

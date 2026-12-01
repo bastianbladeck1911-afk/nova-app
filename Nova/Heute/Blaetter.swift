@@ -35,7 +35,7 @@ struct MeldungBlatt: View {
         switch meldung.ziel {
         case .termin(let t):
             Section {
-                LabeledContent("Beginn", value: t.start.formatted(.dateTime.weekday(.wide).hour().minute()))
+                LabeledContent("Beginn", value: Zeit.tagUhr(t.start, lang: true))
                 LabeledContent("Ende", value: Zeit.uhr(t.schluss))
                 if let o = t.ort, !o.isEmpty { LabeledContent("Ort", value: o) }
                 if let k = t.kalender { LabeledContent("Kalender", value: k) }
