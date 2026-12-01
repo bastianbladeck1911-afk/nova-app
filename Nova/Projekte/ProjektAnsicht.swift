@@ -39,6 +39,7 @@ struct ProjektAnsicht: View {
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.selection, trigger: reiter)
         .task { await lade(); await stand.gelesen(projekt.id) }
+        .onReceive(NotificationCenter.default.publisher(for: .novaSync)) { _ in Task { await lade() } }
         .overlay(alignment: .top) {
             if let f = fehler { Text(f).font(.footnote).padding(10).glassEffect(.regular.tint(.red.opacity(0.3)), in: .capsule).padding(.top, 56) }
         }
@@ -74,6 +75,8 @@ struct ChatAnsicht: View {
     @State private var antwortet = false
     @State private var gesendet = 0
     @State private var hoert = false
+    @State private var zieht = false
+    @State private var gezogen = 0
     @FocusState private var tippt: Bool
 
     private func diktatAn() {
@@ -131,6 +134,20 @@ struct ChatAnsicht: View {
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom)
             .refreshable { await neu() }
+            // Am Ende weiter nach oben ziehen = Chat aktualisieren (wie Herunterziehen, nur dort, wo neue Nachrichten kommen)
+            .onScrollGeometryChange(for: CGFloat.self) { g in
+                g.contentOffset.y + g.containerSize.height - g.contentSize.height - g.contentInsets.bottom
+            } action: { _, ueber in
+                if ueber > 70 && !zieht {
+                    zieht = true; gezogen += 1
+                    Task { await neu(); try? await Task.sleep(nanoseconds: 400_000_000); zieht = false }
+                }
+            }
+            .sensoryFeedback(.impact(weight: .medium), trigger: gezogen)
+            .overlay(alignment: .bottom) {
+                if zieht { ProgressView().tint(.white).padding(10).glassEffect(.regular, in: .circle).padding(.bottom, 8).transition(.opacity) }
+            }
+            .animation(.smooth, value: zieht)
             .onChange(of: alle.count) { withAnimation(.smooth) { leser.scrollTo(alle.count - 1, anchor: .bottom) } }
             .onChange(of: stand.auftraege.first(where: { $0.pid == projekt.id && $0.status == "laeuft" })?.id) { alt, jetzt in
                 if alt != nil && jetzt == nil { Task { await neu() } }          // Nova ist fertig: Antwort holen

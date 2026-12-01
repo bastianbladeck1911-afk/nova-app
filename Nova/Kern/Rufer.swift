@@ -232,8 +232,18 @@ final class NovaAppDelegat: NSObject, UIApplicationDelegate {
     func application(_ a: UIApplication, didReceiveRemoteNotification info: [AnyHashable: Any],
                      fetchCompletionHandler fertig: @escaping (UIBackgroundFetchResult) -> Void) {
         Task {
+            if info["nova"] as? String == "sync" {          // etwas hat sich geändert (anderes Gerät, Nova fertig): neu laden
+                await MainActor.run { NotificationCenter.default.post(name: .novaSync, object: nil) }
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                fertig(.newData); return
+            }
             let neu = await GeraeteAuftraege.abarbeiten()
             fertig(neu ? .newData : .noData)
         }
     }
+}
+
+extension Notification.Name {
+    /// Der Nova-Server meldet eine Änderung: alle Ansichten frischen sich auf (Geräte bleiben synchron).
+    static let novaSync = Notification.Name("novaSync")
 }

@@ -115,6 +115,9 @@ struct Hauptansicht: View {
         .sensoryFeedback(.selection, trigger: bereich)
         .task { await stand.aktualisiere() }
         .onChange(of: phase) { if phase == .active { Task { await stand.aktualisiere() } } }
+        .onReceive(NotificationCenter.default.publisher(for: .novaSync)) { _ in
+            Task { await stand.aktualisiere(); await stand.ladeAuftraege() }
+        }
         .alert("Nova", isPresented: Binding(get: { stand.hinweis != nil }, set: { if !$0 { stand.hinweis = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(stand.hinweis ?? "") }

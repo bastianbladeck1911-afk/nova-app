@@ -8,7 +8,15 @@ final class Live {
     static let shared = Live()
     private var beobachtet = Set<String>()
 
+    /// Basti 01.12.2026: keine Live-Anzeige mehr. Noch laufende werden beendet, neue nicht angemeldet.
+    static let aktiv = false
+
     func starte() {
+        if !Self.aktiv {
+            UserDefaults.standard.removeObject(forKey: "nova.push.livestart")
+            for a in Activity<NovaArbeitAttributes>.activities { Task { await a.end(nil, dismissalPolicy: .immediate) } }
+            return
+        }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         Task {                                              // Marke zum Starten per Push
             for await marke in Activity<NovaArbeitAttributes>.pushToStartTokenUpdates {
@@ -39,7 +47,7 @@ final class Live {
 
     /// Während die App offen ist: Anzeige mit dem aktuellen Stand abgleichen (falls ein Push fehlt).
     func gleiche(_ auftraege: [Auftrag]) {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard Self.aktiv, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         for a in Activity<NovaArbeitAttributes>.activities {
             guard let x = auftraege.first(where: { $0.id == a.attributes.aid }) else { continue }
             let neu = NovaArbeitAttributes.ContentState(stand: x.stand ?? "", status: x.status, ergebnis: x.frage?.text ?? x.ergebnis)
