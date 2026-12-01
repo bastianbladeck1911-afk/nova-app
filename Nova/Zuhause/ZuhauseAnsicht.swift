@@ -93,6 +93,10 @@ struct ZuhauseAnsicht: View {
             .padding(.vertical, 1)
         }
         .scrollIndicators(.hidden)
+        .onScrollPhaseChange { _, phase in                  // beim Scrollen der Szenen nie die Seite wechseln
+            if phase != .idle { Zeitleiste.wirdGezogen = true }
+            else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { Zeitleiste.wirdGezogen = false } }
+        }
     }
 
     /// Kompakte Kachel wie in Apple Home: Symbol links, Name und Zustand rechts. An = hell.

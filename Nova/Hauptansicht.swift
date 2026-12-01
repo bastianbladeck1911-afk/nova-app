@@ -20,7 +20,7 @@ struct WischWechsel: ViewModifier {
         content.simultaneousGesture(
             DragGesture(minimumDistance: 30, coordinateSpace: .global).onEnded { v in
                 let dx = v.translation.width, dy = v.translation.height
-                guard abs(dx) > 90, abs(dx) > abs(dy) * 1.8, !Zeitleiste.wirdGezogen, v.startLocation.x > 24 else { return }
+                guard abs(dx) > 110, abs(dx) > abs(dy) * 2, !Zeitleiste.wirdGezogen, v.startLocation.x > 24 else { return }
                 if dx < 0, let z = nachLinks { wechsle(z) } else if dx > 0, let z = nachRechts { wechsle(z) }
             })
     }
