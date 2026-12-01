@@ -124,7 +124,7 @@ final class NovaStand {
         }
         let ueber = erinnerungen.filter(\.ueberfaellig)
         if !ueber.isEmpty {
-            let seit = ueber[0].datum.map { $0.formatted(.relative(presentation: .named)) } ?? ""
+            let seit = ueber[0].datum.map { $Zeit.relativ(0) } ?? ""
             m.append(Meldung(id: "ueber", symbol: "checklist", farbe: .orange,
                              titel: ueber.count == 1 ? "Überfällig: \(ueber[0].titel)" : "\(ueber.count) Erinnerungen überfällig",
                              text: ueber.count == 1 ? "Fällig \(seit)" : ueber.prefix(3).map(\.titel).joined(separator: ", "), ziel: .erinnerungen(ueber)))

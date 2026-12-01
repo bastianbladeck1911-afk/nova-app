@@ -176,8 +176,14 @@ struct Blase: View {
     }
 }
 
+/// Antworttext mit einfacher Formatierung. Links bleiben nur antippbar, wenn sie normale https-Adressen sind
+/// (Antworten können Inhalte aus dem Netz enthalten – keine tel:, sms:, shortcuts: oder App-Links).
 func markdown(_ s: String) -> AttributedString {
-    (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+    var a = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+    for lauf in a.runs {
+        if let u = lauf.link, u.scheme?.lowercased() != "https" { a[lauf.range].link = nil }
+    }
+    return a
 }
 
 struct DenktPunkte: View {
@@ -219,7 +225,7 @@ struct MeldungenAnsicht: View {
                                        farbe: w.status == "SUCCEEDED" ? .green : w.status == nil ? .gray : .orange)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(r.name).font(.body.weight(.semibold))
-                                    Text(w.last_fired_at.flatMap(Zeit.lies).map { "zuletzt " + $0.formatted(.relative(presentation: .named)) } ?? "noch nicht gelaufen")
+                                    Text(w.last_fired_at.flatMap(Zeit.lies).map { "zuletzt " + $Zeit.relativ(0) } ?? "noch nicht gelaufen")
                                         .font(.subheadline).foregroundStyle(.white.opacity(0.7))
                                 }
                             }
@@ -280,7 +286,7 @@ struct RoutinenAnsicht: View {
                             if offen == r.id {
                                 VStack(alignment: .leading, spacing: 6) {
                                     if let t = r.text, !t.isEmpty { Text(t).font(.subheadline) }
-                                    if let n = w?.next_run_at.flatMap(Zeit.lies) { Text("Nächster Lauf " + n.formatted(.relative(presentation: .named))).font(.footnote).foregroundStyle(.white.opacity(0.6)) }
+                                    if let n = w?.next_run_at.flatMap(Zeit.lies) { Text("Nächster Lauf " + Zeit.relativ(n)).font(.footnote).foregroundStyle(.white.opacity(0.6)) }
                                     Text("Läuft als geplante Aufgabe in deinem Claude-Konto. Starten und Ein/Aus öffnen claude.ai.").font(.footnote).foregroundStyle(.white.opacity(0.5))
                                 }
                                 .padding(.leading, 62).padding(.trailing, 16).padding(.bottom, 12)

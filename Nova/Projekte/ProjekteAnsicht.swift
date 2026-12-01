@@ -38,6 +38,7 @@ struct ProjekteAnsicht: View {
                 Button("Anlegen") { Task { await lege(neuName) } }
             }
             .onAppear { oeffneAusStart() }
+            .onChange(of: stand.projekte) { oeffneAusStart() }
         }
         .foregroundStyle(.white)
     }
@@ -69,7 +70,7 @@ struct ProjektKarte: View {
                 Text(projekt.name).font(.title3.weight(.semibold))
                 Spacer()
                 if let z = projekt.zuletzt.flatMap(Zeit.lies) {
-                    Text(z.formatted(.relative(presentation: .named))).font(.footnote).foregroundStyle(.white.opacity(0.55))
+                    Text(Zeit.relativ(z)).font(.footnote).foregroundStyle(.white.opacity(0.55))
                 }
             }
             if let l = projekt.letzte, !l.isEmpty {
