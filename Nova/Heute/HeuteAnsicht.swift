@@ -30,7 +30,7 @@ struct HeuteAnsicht: View {
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
-            .wischWechsel(links: .projekte)
+            .wischWechsel(links: .zuhause)
             .defaultScrollAnchor(Zeit.demo && ProcessInfo.processInfo.arguments.contains("-Unten") ? .bottom : .top)
             .refreshable { await stand.aktualisiere() }
             .background { Himmel(lage: stand.start.wetter?.lage) }

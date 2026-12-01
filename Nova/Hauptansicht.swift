@@ -1,7 +1,7 @@
 // Die App: Heute, Projekte und Frag Nova in der Glas-Tab-Leiste von iOS 26.
 import SwiftUI
 
-enum Bereich: String { case heute, projekte, frag }
+enum Bereich: String { case heute, zuhause, projekte, frag }
 
 /// Wechsel zwischen Heute und Projekte per Wischen (die Tab-Leiste selbst kann nicht wischen).
 struct BereichWechsel: EnvironmentKey { static let defaultValue: (Bereich) -> Void = { _ in } }
@@ -96,6 +96,7 @@ struct Hauptansicht: View {
     private var tabs: some View {
         TabView(selection: $bereich) {
             Tab("Heute", systemImage: "sun.horizon.fill", value: .heute) { HeuteAnsicht() }
+            Tab("Zuhause", systemImage: "house.fill", value: .zuhause) { ZuhauseAnsicht() }
             Tab("Projekte", systemImage: "square.stack.fill", value: .projekte) { ProjekteAnsicht() }
             Tab("Frag Nova", systemImage: "sparkle.magnifyingglass", value: .frag, role: .search) { FragAnsicht() }
         }

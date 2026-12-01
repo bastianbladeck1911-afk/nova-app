@@ -23,7 +23,7 @@ struct ProjekteAnsicht: View {
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 30)
             }
             .scrollIndicators(.hidden)
-            .wischWechsel(rechts: .heute)
+            .wischWechsel(rechts: .zuhause)
             .refreshable { await stand.aktualisiere() }
             .background { ProjektGrund() }
             .navigationTitle("Projekte")
