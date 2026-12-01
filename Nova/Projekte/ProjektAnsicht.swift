@@ -148,11 +148,14 @@ struct ChatAnsicht: View {
             .accessibilityLabel("Senden")
             .animation(.smooth(duration: 0.2), value: leer)
         }
-        .glassEffect(.regular.tint(Color(red: 0.055, green: 0.06, blue: 0.08).opacity(0.6)), in: .rect(cornerRadius: 21))
+        .glassEffect(.regular, in: .rect(cornerRadius: 21))
         .padding(.horizontal, 14).padding(.bottom, 8).padding(.top, 4)
         // Text, der darunter durchläuft, blendet sanft aus statt mit dem Eingabefeld zu überlappen
-        .background(LinearGradient(colors: [Color(red: 0.055, green: 0.06, blue: 0.08).opacity(0), Color(red: 0.055, green: 0.06, blue: 0.08)],
-                                   startPoint: .top, endPoint: .center).padding(.top, -28).ignoresSafeArea(edges: .bottom))
+        .background {                                   // Text darunter blendet weich aus, statt mit dem Feld zu überlappen
+            Rectangle().fill(.ultraThinMaterial)
+                .mask(LinearGradient(colors: [.clear, .black, .black], startPoint: .top, endPoint: .bottom))
+                .padding(.top, -28).ignoresSafeArea(edges: .bottom)
+        }
     }
 
     private func sende() async {
@@ -292,15 +295,13 @@ func markdown(_ s: String) -> AttributedString {
     return a
 }
 
-/// Dunkler, ruhiger Grund für Projekte: Text bleibt gut lesbar; oben ein Hauch vom Himmel.
+/// Einheitlicher Grund für alle Seiten (Basti: „eher einheitlich hell“): derselbe Himmel wie auf Heute,
+/// nur ganz leicht abgedunkelt, damit längere Texte gut lesbar bleiben.
 struct ProjektGrund: View {
+    @Environment(NovaStand.self) private var stand
     var body: some View {
-        ZStack {
-            Color(red: 0.055, green: 0.06, blue: 0.08)
-            RadialGradient(colors: [Color(red: 0.25, green: 0.33, blue: 0.55).opacity(0.45), .clear],
-                           center: .init(x: 0.5, y: -0.15), startRadius: 20, endRadius: 520)
-        }
-        .ignoresSafeArea()
+        Himmel(lage: stand.start.wetter?.lage)
+            .overlay(Color.black.opacity(0.12).ignoresSafeArea())
     }
 }
 
