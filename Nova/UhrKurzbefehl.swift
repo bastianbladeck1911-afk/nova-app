@@ -5,7 +5,7 @@ import Foundation
 
 struct MitNovaSprechen: AppIntent {
     static let title: LocalizedStringResource = "Mit Nova sprechen"
-    static let description = IntentDescription("Öffnet Nova. Auf der Apple Watch hört Nova sofort zu.")
+    static let description = IntentDescription("Öffnet Nova. Auf der Uhr hört Nova sofort zu.")
     static let openAppWhenRun = true
 
     @MainActor
