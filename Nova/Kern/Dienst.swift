@@ -168,8 +168,8 @@ final class Dienst: @unchecked Sendable {
     }
 
     /// POST mit Antwort.
-    func schicke<T: Decodable>(_ pfad: String, _ daten: [String: Any], als: T.Type) async throws -> T {
-        let (roh, antwort) = try await sitzung.data(for: anfrage(pfad, daten: daten))
+    func schicke<T: Decodable>(_ pfad: String, _ daten: [String: Any], als: T.Type, frist: TimeInterval = 20) async throws -> T {
+        let (roh, antwort) = try await sitzung.data(for: anfrage(pfad, daten: daten, frist: frist))
         try pruefe(antwort, roh)
         return try JSONDecoder().decode(T.self, from: roh)
     }
