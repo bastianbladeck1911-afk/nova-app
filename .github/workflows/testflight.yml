@@ -6,6 +6,7 @@ on:
   workflow_dispatch: {}
   push:
     branches: [main]
+    paths-ignore: ["README.md", "docs/**", "codemagic.yaml"]   # reine Text-Änderungen bauen keine neue App
 concurrency:
   group: testflight
   cancel-in-progress: false
