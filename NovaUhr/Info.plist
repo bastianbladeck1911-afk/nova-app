@@ -11,6 +11,7 @@
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSMicrophoneUsageDescription</key><string>Damit du Nova auf der Uhr einfach etwas sagen kannst.</string>
 	<key>WKApplication</key><true/>
 	<key>WKCompanionAppBundleIdentifier</key><string>de.basti.nova</string>
 </dict>

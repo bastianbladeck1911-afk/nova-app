@@ -1,6 +1,8 @@
-// Nova auf der Apple Watch: ein großer Mikrofon-Knopf. Was du sagst, geht übers iPhone an Nova;
-// Nova ordnet es dem passenden Projekt zu und arbeitet im Hintergrund. Das Ergebnis steht danach im Chat des Projekts.
+// Nova auf der Apple Watch: Knopf antippen und sofort sprechen, nochmal antippen zum Senden.
+// Die Uhr nimmt auf und schickt die Aufnahme ans iPhone; das iPhone macht daraus Text und gibt ihn an Nova.
+// Nova ordnet ihn dem passenden Projekt zu und antwortet dort – nachzulesen im Chat auf iPhone, iPad oder PC.
 import SwiftUI
+import AVFoundation
 import WatchConnectivity
 
 @main
@@ -16,67 +18,103 @@ struct UhrAnsicht: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            TextFieldLink(prompt: Text("Was soll Nova tun?")) {
-                Image(systemName: "mic.fill")
-                    .font(.system(size: 42, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 104, height: 104)
-                    .background(Circle().fill(Color.blue.gradient))
-                    .overlay(Circle().stroke(.white.opacity(0.25), lineWidth: 1))
-            } onSubmit: { text in
-                bote.schicke(text)
+            Button { bote.nimmtAuf ? bote.stopp() : bote.start() } label: {
+                ZStack {
+                    Circle().fill((bote.nimmtAuf ? Color.red : Color.blue).gradient)
+                    Circle().stroke(.white.opacity(0.25), lineWidth: 1)
+                    if bote.nimmtAuf {
+                        Circle().stroke(.white.opacity(0.5), lineWidth: 3).scaleEffect(1 + bote.pegel * 0.25)
+                    }
+                    Image(systemName: bote.nimmtAuf ? "stop.fill" : "mic.fill")
+                        .font(.system(size: 40, weight: .semibold)).foregroundStyle(.white)
+                }
+                .frame(width: 104, height: 104)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Mit Nova sprechen")
+            .accessibilityLabel(bote.nimmtAuf ? "Aufnahme beenden und senden" : "Mit Nova sprechen")
+            .handGestureShortcut(.primaryAction)
 
             Text(bote.stand)
-                .font(.footnote)
-                .multilineTextAlignment(.center)
+                .font(.footnote).multilineTextAlignment(.center)
                 .foregroundStyle(bote.fehler ? Color.orange : .secondary)
                 .animation(.easeInOut, value: bote.stand)
         }
         .padding(.horizontal, 6)
+        .sensoryFeedback(.start, trigger: bote.nimmtAuf)
     }
 }
 
-/// Bringt die Nachricht zum iPhone (WatchConnectivity). Ist das iPhone gerade nicht erreichbar,
-/// stellt iOS sie zu, sobald es wieder da ist.
-final class Bote: NSObject, ObservableObject, WCSessionDelegate {
+final class Bote: NSObject, ObservableObject, WCSessionDelegate, AVAudioRecorderDelegate {
     static let shared = Bote()
     @Published var stand = "Tippen und sprechen"
     @Published var fehler = false
+    @Published var nimmtAuf = false
+    @Published var pegel: CGFloat = 0
+    private var rekorder: AVAudioRecorder?
+    private var takt: Timer?
 
     override init() {
         super.init()
-        if WCSession.isSupported() {
-            WCSession.default.delegate = self
-            WCSession.default.activate()
+        if WCSession.isSupported() { WCSession.default.delegate = self; WCSession.default.activate() }
+    }
+
+    func start() {
+        AVAudioApplication.requestRecordPermission { ok in
+            DispatchQueue.main.async { ok ? self.beginne() : self.setze("Bitte das Mikrofon für Nova erlauben.", fehler: true) }
         }
     }
 
-    func schicke(_ roh: String) {
-        let text = roh.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        let d: [String: Any] = ["art": "eingang", "text": text, "zeit": Date().timeIntervalSince1970]
-        let s = WCSession.default
-        setze("Wird übergeben …", fehler: false)
-        guard s.activationState == .activated, s.isReachable else {
-            s.transferUserInfo(d)
-            setze("Geht los, sobald dein iPhone erreichbar ist.", fehler: false)
-            return
+    private func beginne() {
+        let ziel = FileManager.default.temporaryDirectory.appendingPathComponent("nova-\(Int(Date().timeIntervalSince1970)).m4a")
+        do {
+            let s = AVAudioSession.sharedInstance()
+            try s.setCategory(.record, mode: .default)
+            try s.setActive(true)
+            let r = try AVAudioRecorder(url: ziel, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 16000,
+                                                               AVNumberOfChannelsKey: 1, AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue])
+            r.isMeteringEnabled = true
+            r.delegate = self
+            guard r.record(forDuration: 90) else { throw NSError(domain: "Nova", code: 1) }
+            rekorder = r
+            nimmtAuf = true
+            setze("Ich höre zu … Tippen zum Senden", fehler: false)
+            takt = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                guard let r = self?.rekorder else { return }
+                r.updateMeters()
+                self?.pegel = CGFloat(max(0, min(1, (r.averagePower(forChannel: 0) + 50) / 50)))
+            }
+        } catch {
+            setze("Das Mikrofon ließ sich nicht starten.", fehler: true)
         }
-        s.sendMessage(d, replyHandler: { r in
-            if r["ok"] as? Bool == true { self.setze("Nova kümmert sich darum. Das Ergebnis steht danach im passenden Projekt.", fehler: false) }
-            else { self.setze((r["fehler"] as? String) ?? "Nova hat es nicht angenommen.", fehler: true) }
-        }, errorHandler: { _ in
-            s.transferUserInfo(d)
-            self.setze("Geht los, sobald dein iPhone erreichbar ist.", fehler: false)
-        })
     }
+
+    func stopp() { rekorder?.stop() }        // der Rest passiert in audioRecorderDidFinishRecording
+
+    func audioRecorderDidFinishRecording(_ r: AVAudioRecorder, successfully ok: Bool) {
+        takt?.invalidate(); takt = nil
+        rekorder = nil
+        try? AVAudioSession.sharedInstance().setActive(false)
+        DispatchQueue.main.async { self.nimmtAuf = false; self.pegel = 0 }
+        guard ok else { setze("Aufnahme fehlgeschlagen.", fehler: true); return }
+        let s = WCSession.default
+        guard s.activationState == .activated else { setze("Keine Verbindung zum iPhone.", fehler: true); return }
+        s.transferFile(r.url, metadata: ["art": "sprache", "zeit": Date().timeIntervalSince1970])
+        setze(s.isReachable ? "Wird übergeben …" : "Geht los, sobald dein iPhone erreichbar ist.", fehler: false)
+    }
+
+    // Das iPhone meldet zurück, was angekommen ist
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        if let t = message["stand"] as? String { setze(t, fehler: message["fehler"] as? Bool ?? false) }
+    }
+
+    func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
+        if error != nil { setze("Übergabe ans iPhone fehlgeschlagen.", fehler: true) }
+        try? FileManager.default.removeItem(at: fileTransfer.file.fileURL)
+    }
+
+    func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {}
 
     private func setze(_ t: String, fehler f: Bool) {
         DispatchQueue.main.async { self.stand = t; self.fehler = f }
     }
-
-    func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {}
 }
