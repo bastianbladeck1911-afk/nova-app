@@ -474,7 +474,7 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
             let ok = SFSpeechRecognizer.authorizationStatus() == .authorized && (r?.isAvailable ?? false)
             return (ok, ok ? "Deutsche Spracherkennung ist bereit\(r?.supportsOnDeviceRecognition == true ? ", auch ohne Internet" : "")." : "Spracherkennung nicht verfügbar.")
         case "standort", "standortImmer":
-            if let o = await standort() { return (true, "Standort ermittelt (auf etwa 1 km gerundet): \(o["lat"] ?? 0), \(o["lon"] ?? 0).") }
+            if let o = await standort() { return (true, "Standort ermittelt (auf etwa 1 km gerundet)" + ((o["name"] as? String).map { ": \($0)." } ?? ".")) }
             return (false, "Kein Standort bekommen.")
         case "mitteilungen":
             let inhalt = UNMutableNotificationContent()
@@ -692,7 +692,8 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
         }
     }
 
-    private func standort() async -> [String: Double]? {
+    private let ortsnamen = CLGeocoder()
+    private func standort() async -> [String: Any]? {
         let s = ortung.authorizationStatus
         guard s == .authorizedWhenInUse || s == .authorizedAlways else { return nil }
         let ort: CLLocation? = await withCheckedContinuation { c in
@@ -707,7 +708,11 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
         }
         guard let o = ort else { return nil }
         // gerundet auf etwa einen Kilometer: genug für Wetter und Umgebung
-        return ["lat": (o.coordinate.latitude * 100).rounded() / 100, "lon": (o.coordinate.longitude * 100).rounded() / 100]
+        var d: [String: Any] = ["lat": (o.coordinate.latitude * 100).rounded() / 100, "lon": (o.coordinate.longitude * 100).rounded() / 100]
+        // Ortsname direkt auf dem iPhone ermitteln (Apple, kein fremder Dienst), z. B. für „Bedeckt in Schwäbisch Gmünd“
+        if let p = try? await ortsnamen.reverseGeocodeLocation(o, preferredLocale: Locale(identifier: "de_DE")).first,
+           let name = p.locality ?? p.subAdministrativeArea { d["name"] = name }
+        return d
     }
 
     /// Schickt Erlaubnisse und Daten an die Seite. Die Seite leitet sie an den Nova-Server weiter.
