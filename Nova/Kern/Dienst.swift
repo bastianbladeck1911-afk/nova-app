@@ -174,6 +174,25 @@ final class Dienst: @unchecked Sendable {
         return try JSONDecoder().decode(T.self, from: roh)
     }
 
+    /// Datei roh hochladen (für Nova: Datei aus iCloud Drive). Großzügige Frist.
+    func ladeHoch(_ pfad: String, _ inhalt: Data) async throws {
+        guard let b = basis, let u = URL(string: pfad, relativeTo: b) else { throw DienstFehler.keineAdresse }
+        var r = URLRequest(url: u, timeoutInterval: 120)
+        r.httpMethod = "POST"
+        r.setValue("1", forHTTPHeaderField: "X-Nova")
+        r.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        let (roh, antwort) = try await sitzung.upload(for: r, from: inhalt)
+        try pruefe(antwort, roh)
+    }
+
+    /// Datei roh holen (für Nova: Datei, die in iCloud Drive abgelegt werden soll).
+    func holeRoh(_ pfad: String) async throws -> Data {
+        let r = try anfrage(pfad, frist: 120)
+        let (roh, antwort) = try await sitzung.data(for: r)
+        try pruefe(antwort, roh)
+        return roh
+    }
+
     /// POST ohne Antwort (Fehler werden still verworfen, z. B. Gerätedaten).
     func sende(_ pfad: String, _ daten: [String: Any]) async {
         guard !Zeit.demo, let r = try? anfrage(pfad, daten: daten) else { return }

@@ -16,6 +16,7 @@ struct EinstellungenAnsicht: View {
                         zeile("hand.raised.fill", .blue, "Zugriff", stand.zugriffStand.isEmpty ? "" : "\(erlaubt) von \(Zugriff.alle.count)")
                     }
                     NavigationLink { WohnortAnsicht() } label: { zeile("house.fill", .orange, "Wohnort", stand.einstellungen?.ort ?? "") }
+                    NavigationLink { DateienAnsicht() } label: { zeile("folder.fill", .blue, "Dateien", Dateien.shared.freigaben.isEmpty ? "" : "\(Dateien.shared.freigaben.count)") }
                 }
                 Section {
                     Toggle(isOn: Binding(get: { stand.einstellungen?.anruf_bei_fragen ?? true }, set: { neu in

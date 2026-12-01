@@ -15,13 +15,20 @@ enum GeraeteAuftraege {
         guard let l = try? await Dienst.shared.hole("/api/geraete-auftraege", als: GeraeteAuftragListe.self), !l.auftraege.isEmpty else { return false }
         for a in l.auftraege {
             var ok = false, meldung = "Unbekannter Auftrag"
+            var ergebnis: [[String: Any]]? = nil
+            if a.art == "datei" {
+                let e = await Dateien.ausfuehren(id: a.id, daten: a.daten)
+                (ok, meldung, ergebnis) = (e.ok, e.meldung, e.daten)
+            }
             if a.art == "erinnerung" {
                 var d: [String: Any] = ["aktion": "neu", "titel": a.daten["titel"] ?? ""]
                 if let f = a.daten["faellig"], !f.isEmpty { d["faellig"] = f }
                 (ok, meldung) = Zugriff.shared.erinnerungAendern(d)
             }
             struct Ok: Decodable { var ok: Bool }
-            _ = try? await Dienst.shared.schicke("/api/geraete-auftraege/\(a.id)/erledigt", ["ok": ok, "meldung": meldung], als: Ok.self)
+            var antwort: [String: Any] = ["ok": ok, "meldung": meldung]
+            if let ergebnis { antwort["ergebnis"] = ergebnis }
+            _ = try? await Dienst.shared.schicke("/api/geraete-auftraege/\(a.id)/erledigt", antwort, als: Ok.self)
         }
         return true
     }
