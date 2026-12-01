@@ -132,6 +132,7 @@ struct ChatAnsicht: View {
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
+            .scrollEdgeEffectStyle(.soft, for: .bottom)        // Text läuft weich unter dem Eingabefeld aus, ohne grauen Balken
             .defaultScrollAnchor(.bottom)
             .refreshable { await neu() }
             // Am Ende weiter nach oben ziehen = Chat aktualisieren (wie Herunterziehen, nur dort, wo neue Nachrichten kommen)
@@ -199,12 +200,7 @@ struct ChatAnsicht: View {
         .animation(.smooth(duration: 0.2), value: leer)
         .glassEffect(.regular, in: .rect(cornerRadius: 21))
         .padding(.horizontal, 14).padding(.bottom, 8).padding(.top, 4)
-        // Text, der darunter durchläuft, blendet sanft aus statt mit dem Eingabefeld zu überlappen
-        .background {                                   // Text darunter blendet weich aus, statt mit dem Feld zu überlappen
-            Rectangle().fill(.ultraThinMaterial)
-                .mask(LinearGradient(colors: [.clear, .black, .black], startPoint: .top, endPoint: .bottom))
-                .padding(.top, -28).ignoresSafeArea(edges: .bottom)
-        }
+        // kein grauer Balken mehr: das Ausblenden des Textes übernimmt die weiche Scrollkante von iOS 26 (siehe ChatAnsicht)
     }
 
     private func sende() async {
