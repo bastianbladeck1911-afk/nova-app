@@ -5,6 +5,15 @@ import SwiftUI
 struct HausGeraet: Codable, Identifiable, Hashable {
     var id: String; var art: String; var name: String; var zustand: String; var klasse: String
     var gruppe: Bool; var an: Bool; var erreichbar: Bool; var helligkeit: Int?; var wert: String?; var gesperrt: Bool
+    var raumlicht: Bool?; var licht: LichtDaten?
+    var istRaumlicht: Bool { raumlicht ?? false }
+    /// Farbe, in der die Lampe gerade leuchtet (für Symbol und Kachel)
+    var lichtfarbe: Color {
+        guard art == "light", an, let l = licht else { return farbe }
+        if let hs = l.hs, hs.count == 2, hs[1] > 8 { return Color(hue: hs[0] / 360, saturation: min(1, hs[1] / 100 * 0.9 + 0.1), brightness: 1) }
+        if let k = l.kelvin { return LichtDaten.farbe(kelvin: k) }
+        return .yellow
+    }
 
     var symbol: String {
         switch art {
@@ -47,7 +56,15 @@ struct HausGeraet: Codable, Identifiable, Hashable {
         }
     }
 }
-struct HausRaum: Codable, Identifiable, Hashable { var name: String; var geraete: [HausGeraet]; var id: String { name } }
+struct LichtDaten: Codable, Hashable {
+    var farbe: Bool; var weiss: Bool; var hs: [Double]?; var kelvin: Int?; var kmin: Int; var kmax: Int
+    /// Ungefähre Farbe einer Weißlicht-Temperatur (warm = orange, kalt = bläulich)
+    static func farbe(kelvin k: Int) -> Color {
+        let t = max(0, min(1, Double(k - 2200) / 4300))
+        return Color(red: 1, green: 0.72 + 0.26 * t, blue: 0.38 + 0.6 * t)
+    }
+}
+struct HausRaum: Codable, Identifiable, Hashable { var name: String; var temperatur: String?; var geraete: [HausGeraet]; var id: String { name } }
 struct HausSzene: Codable, Identifiable, Hashable { var id: String; var name: String; var raum: String }
 struct HausTuer: Codable, Hashable { var name: String; var zuletzt: String?; var batterie: String?; var oeffnen: Bool; var id: String?; var eingerichtet: Bool }
 struct HausDaten: Codable { var raeume: [HausRaum]; var szenen: [HausSzene]; var tuer: HausTuer? }
@@ -58,9 +75,13 @@ final class Haus: ObservableObject {
     @Published var daten: HausDaten? = Ablage.lies("haus", als: HausDaten.self)
     @Published var fehler: String?
 
+    /// Nach eigenem Tippen kurz keine Server-Stände übernehmen, die älter als der Tipp sein könnten (kein Zurückspringen).
+    private var letzteEigene = Date.distantPast
+
     func lade() async {
         do {
             let d = try await Dienst.shared.hole("/api/haus", als: HausDaten.self)
+            if Date().timeIntervalSince(letzteEigene) < 0.8 { return }
             if d.raeume != daten?.raeume || d.szenen != daten?.szenen || d.tuer != daten?.tuer { withAnimation(.smooth(duration: 0.25)) { daten = d } }
             fehler = nil
             Ablage.schreib("haus", d)
@@ -71,6 +92,9 @@ final class Haus: ObservableObject {
         guard g.schaltbar else { return }
         if aktion == "umschalten" { aendere(g.id) { $0.an.toggle() } }               // sofort zeigen, Server bestätigt
         if aktion == "helligkeit", let h = wert as? Int { aendere(g.id) { $0.helligkeit = h; $0.an = true } }
+        if aktion == "farbe", let hs = wert as? [Double] { aendere(g.id) { $0.an = true; $0.licht?.hs = hs; $0.licht?.kelvin = nil } }
+        if aktion == "farbtemperatur", let k = wert as? Int { aendere(g.id) { $0.an = true; $0.licht?.kelvin = k; $0.licht?.hs = nil } }
+        letzteEigene = Date()
         Task { await sende(["id": g.id, "aktion": aktion, "wert": wert ?? NSNull()]) }
     }
 
@@ -105,7 +129,7 @@ final class Haus: ObservableObject {
     private func sende(_ d: [String: Any]) async {
         do {
             let neu = try await Dienst.shared.schicke("/api/haus/schalten", d, als: HausDaten.self)
-            withAnimation(.smooth(duration: 0.25)) { daten = neu }
+            if neu.raeume != daten?.raeume { withAnimation(.smooth(duration: 0.25)) { daten = neu } }
             fehler = nil
         } catch {
             fehler = error.localizedDescription

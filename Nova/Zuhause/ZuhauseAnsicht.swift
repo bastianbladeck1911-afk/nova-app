@@ -7,7 +7,9 @@ struct ZuhauseAnsicht: View {
     @State private var detail: HausGeraet?
     @State private var getippt = 0
     @State private var tuerEinrichten = false
-    private let spalten = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    @State private var langGedrueckt = Date.distantPast
+    @State private var lang = 0
+    private let spalten = [GridItem(.adaptive(minimum: 160), spacing: 10)]      // iPhone 2, iPad 4–6 Spalten
 
     var body: some View {
         NavigationStack {
@@ -16,6 +18,7 @@ struct ZuhauseAnsicht: View {
                     if let f = haus.fehler, haus.daten == nil {
                         ContentUnavailableView("Zuhause nicht erreichbar", systemImage: "house.slash", description: Text(f)).padding(.top, 60)
                     } else if let d = haus.daten {
+                        ueberblick(d).padding(.top, 2)
                         if let t = d.tuer { HaustuerKarte(tuer: t, haus: haus, einrichten: { tuerEinrichten = true }).padding(.top, 4) }
                         let allgemein = d.szenen.filter { $0.raum.isEmpty }
                         if !allgemein.isEmpty { szenenLeiste(allgemein).padding(.top, 2) }
@@ -35,8 +38,8 @@ struct ZuhauseAnsicht: View {
             .sensoryFeedback(.impact(weight: .light), trigger: getippt)
             .sensoryFeedback(.success, trigger: haus.tuerOffen)
             .sheet(isPresented: $tuerEinrichten) { TuerEinrichtenBlatt(haus: haus) }
-            .task {                                           // solange sichtbar: alle 3 Sekunden auffrischen
-                while !Task.isCancelled { await haus.lade(); try? await Task.sleep(nanoseconds: 3_000_000_000) }
+            .task {                                           // solange sichtbar: alle 1,5 Sekunden (Server hält Home Assistant live)
+                while !Task.isCancelled { await haus.lade(); try? await Task.sleep(nanoseconds: 1_500_000_000) }
             }
             .overlay(alignment: .bottom) {
                 if let f = haus.fehler, haus.daten != nil {
@@ -48,13 +51,22 @@ struct ZuhauseAnsicht: View {
     }
 
     private func raum(_ r: HausRaum, szenen: [HausSzene]) -> some View {
-        let gruppe = r.geraete.first { $0.gruppe && $0.art == "light" }
-        let einzeln = r.geraete.filter { !($0.gruppe && $0.art == "light") }
+        let raumlicht = r.geraete.first { $0.istRaumlicht }
+        let rest = r.geraete.filter { !$0.istRaumlicht }
+        let nurRaumlicht = !rest.contains { $0.art == "light" }       // z. B. Küche, Essen: die Raumlampe ist die Kachel
+        let einzeln = nurRaumlicht ? r.geraete : rest
+        let gruppe = nurRaumlicht ? nil : raumlicht
         let an = einzeln.filter { $0.art == "light" && $0.an }.count
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(r.name).font(.title3.weight(.semibold))
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(r.name).font(.title3.weight(.semibold))
+                        if let t = r.temperatur {
+                            Label(t, systemImage: "thermometer.medium").font(.subheadline.weight(.medium))
+                                .foregroundStyle(.white.opacity(0.75)).contentTransition(.numericText())
+                        }
+                    }
                     if an > 0 { Text(an == 1 ? "1 Licht an" : "\(an) Lichter an").font(.caption).foregroundStyle(.white.opacity(0.6)) }
                 }
                 Spacer()
@@ -77,6 +89,34 @@ struct ZuhauseAnsicht: View {
                 ForEach(einzeln) { g in kachel(g).einschweben() }
             }
         }
+    }
+
+    /// Auf einen Blick wie in Apple Home: wie viele Lichter an sind (tippen = alles aus), Temperaturen.
+    private func ueberblick(_ d: HausDaten) -> some View {
+        let lichter = d.raeume.flatMap(\.geraete).filter { $0.art == "light" && $0.an && !$0.gruppe }
+        let anGruppen = d.raeume.flatMap(\.geraete).filter { $0.art == "light" && $0.an && $0.gruppe && !$0.istRaumlicht && $0.id.hasPrefix("gruppe.") }
+        let anzahl = lichter.count + anGruppen.count + d.raeume.filter { r in r.geraete.allSatisfy { $0.istRaumlicht || $0.art != "light" } }
+            .flatMap(\.geraete).filter { $0.istRaumlicht && $0.an }.count
+        let wohnung = d.raeume.first { $0.name == "Weitere Geräte" }?.geraete.first { $0.art == "light" && $0.gruppe }
+        return ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                if let w = wohnung, anzahl > 0 {
+                    Button { getippt += 1; haus.schalte(w, aktion: "aus") } label: {
+                        Label(anzahl == 1 ? "1 Licht an · alles aus" : "\(anzahl) Lichter an · alles aus", systemImage: "lightbulb.fill")
+                    }
+                    .buttonStyle(UeberblickChip(farbe: .yellow))
+                } else {
+                    Label("Alle Lichter aus", systemImage: "lightbulb.slash").modifier(UeberblickChipText(farbe: .white))
+                }
+                ForEach(d.raeume.filter { $0.temperatur != nil }) { r in
+                    Label("\(r.name) \(r.temperatur ?? "")", systemImage: "thermometer.medium").modifier(UeberblickChipText(farbe: .orange))
+                }
+            }
+            .padding(.vertical, 1)
+        }
+        .scrollIndicators(.hidden)
+        .contentTransition(.numericText())
+        .animation(.smooth, value: anzahl)
     }
 
     private func szenenLeiste(_ s: [HausSzene]) -> some View {
@@ -106,13 +146,16 @@ struct ZuhauseAnsicht: View {
     /// Kompakte Kachel wie in Apple Home: Symbol links, Name und Zustand rechts. An = hell.
     private func kachel(_ g: HausGeraet) -> some View {
         let hell = g.leuchtet
-        return Button { if g.schaltbar { getippt += 1; haus.schalte(g) } else { detail = g } } label: {
+        return Button {
+            if Date().timeIntervalSince(langGedrueckt) < 0.8 { return }           // langes Drücken hat schon das Detail geöffnet
+            if g.schaltbar { getippt += 1; haus.schalte(g) } else { detail = g }
+        } label: {
             HStack(spacing: 10) {
                 Image(systemName: g.symbol)
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(hell ? g.farbe : .white.opacity(0.9))
+                    .foregroundStyle(hell ? g.lichtfarbe : .white.opacity(0.9))
                     .frame(width: 34, height: 34)
-                    .background(Circle().fill(hell ? g.farbe.opacity(0.22) : .white.opacity(0.12)))
+                    .background(Circle().fill(hell ? g.lichtfarbe.opacity(0.25) : .white.opacity(0.12)))
                     .contentTransition(.symbolEffect(.replace))
                     .symbolEffect(.bounce, value: g.an)
                 VStack(alignment: .leading, spacing: 1) {
@@ -131,51 +174,180 @@ struct ZuhauseAnsicht: View {
             .glassEffect(hell ? .identity : .regular.interactive(), in: .rect(cornerRadius: 18))
             .opacity(g.erreichbar ? 1 : 0.5)
         }
-        .buttonStyle(.plain)
-        .contextMenu {
-            Button { detail = g } label: { Label("Details", systemImage: "slider.horizontal.3") }
-            if g.schaltbar { Button { haus.schalte(g) } label: { Label(g.an ? "Ausschalten" : "Einschalten", systemImage: "power") } }
-        }
+        .buttonStyle(KachelDruck())
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.38).onEnded { _ in
+            langGedrueckt = Date(); lang += 1; detail = g                   // lange drücken = Details (wie in Apple Home)
+        })
+        .sensoryFeedback(.impact(weight: .medium), trigger: lang)
         .accessibilityLabel("\(g.name), \(g.zustandText)")
+        .accessibilityAction(named: "Details") { detail = g }
     }
 }
 
-/// Details eines Geräts (immer der aktuelle Stand vom Server): Ein/Aus und Helligkeit.
+struct UeberblickChip: ButtonStyle {
+    var farbe: Color
+    func makeBody(configuration c: Configuration) -> some View {
+        c.label.modifier(UeberblickChipText(farbe: farbe)).scaleEffect(c.isPressed ? 0.95 : 1).animation(.spring(response: 0.25), value: c.isPressed)
+    }
+}
+struct UeberblickChipText: ViewModifier {
+    var farbe: Color
+    func body(content: Content) -> some View {
+        content.font(.footnote.weight(.semibold)).symbolRenderingMode(.hierarchical)
+            .labelStyle(ChipLabel(farbe: farbe))
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .glassEffect(.regular, in: .capsule)
+    }
+}
+struct ChipLabel: LabelStyle {
+    var farbe: Color
+    func makeBody(configuration c: Configuration) -> some View {
+        HStack(spacing: 6) { c.icon.foregroundStyle(farbe); c.title }
+    }
+}
+
+/// Kachel gibt beim Drücken leicht nach (wie Apple Home).
+struct KachelDruck: ButtonStyle {
+    func makeBody(configuration c: Configuration) -> some View {
+        c.label.scaleEffect(c.isPressed ? 0.96 : 1).animation(.spring(response: 0.25, dampingFraction: 0.7), value: c.isPressed)
+    }
+}
+
+/// Details eines Geräts: großer Helligkeitsregler, Farben und Weißtöne – Änderungen gehen schon während des Ziehens raus.
 struct GeraetBlatt: View {
     let geraetID: String
     @ObservedObject private var haus = Haus.shared
     @Environment(\.dismiss) private var zu
     @State private var hell: Double = 50
+    @State private var kelvin: Double = 3000
+    @State private var zuletztGesendet = Date.distantPast
+    @State private var eigeneFarbe: Color = .orange
 
     private var g: HausGeraet? { haus.daten?.raeume.flatMap(\.geraete).first { $0.id == geraetID } }
+    private static let farben: [(String, Double, Double)] = [("Rot", 0, 100), ("Orange", 28, 100), ("Gelb", 50, 90), ("Grün", 120, 80),
+                                                             ("Türkis", 175, 80), ("Blau", 225, 90), ("Lila", 275, 85), ("Rosa", 320, 70)]
+    private static let weiss: [(String, Int)] = [("Kerze", 2200), ("Warm", 2700), ("Neutral", 4000), ("Tageslicht", 6000)]
 
     var body: some View {
         NavigationStack {
-            Form {
+            ScrollView {
                 if let g {
-                    Section {
-                        HStack(spacing: 14) {
-                            Image(systemName: g.symbol).font(.largeTitle).foregroundStyle(g.farbe)
-                            VStack(alignment: .leading) { Text(g.name).font(.headline); Text(g.zustandText).foregroundStyle(.secondary) }
+                    VStack(spacing: 26) {
+                        kopf(g)
+                        if g.schaltbar && g.art == "light" {
+                            regler(g)
+                            if g.licht?.weiss == true { weisstoene(g) }
+                            if g.licht?.farbe == true { farbwahl(g) }
+                        } else if g.schaltbar {
+                            Toggle("Eingeschaltet", isOn: Binding(get: { g.an }, set: { _ in haus.schalte(g) })).padding().glassEffect(.regular, in: .rect(cornerRadius: 20))
+                        } else if g.gesperrt {
+                            Label("Gesperrt – hängt am Nova-Server und wird nie geschaltet.", systemImage: "lock.fill")
                         }
                     }
-                    if g.schaltbar {
-                        Section { Toggle("Eingeschaltet", isOn: Binding(get: { g.an }, set: { _ in haus.schalte(g) })) }
-                        if g.art == "light" {
-                            Section("Helligkeit") {
-                                Slider(value: $hell, in: 1...100, step: 1, onEditingChanged: { e in if !e { haus.schalte(g, aktion: "helligkeit", wert: Int(hell)) } })
-                                    .onAppear { hell = Double(g.helligkeit ?? 50) }
-                            }
-                        }
-                    } else if g.gesperrt {
-                        Section { Label("Gesperrt – hängt am Nova-Server und wird nie geschaltet.", systemImage: "lock.fill") }
-                    }
+                    .padding(20)
                 }
             }
+            .background { (g?.leuchtet == true ? g!.lichtfarbe.opacity(0.18) : Color.clear).ignoresSafeArea().animation(.smooth, value: g?.lichtfarbe) }
             .navigationTitle(g?.name ?? "Gerät").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { zu() } } }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.large])
+        .presentationBackground(.thinMaterial)
+        .onAppear {
+            hell = Double(g?.helligkeit ?? 50)
+            kelvin = Double(g?.licht?.kelvin ?? 3000)
+        }
+    }
+
+    private func kopf(_ g: HausGeraet) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: g.symbol).font(.system(size: 44, weight: .semibold))
+                .foregroundStyle(g.leuchtet ? g.lichtfarbe : .secondary)
+                .symbolEffect(.bounce, value: g.an)
+                .contentTransition(.symbolEffect(.replace))
+            Text(g.zustandText).font(.title3.weight(.semibold)).contentTransition(.numericText())
+        }
+        .frame(maxWidth: .infinity)
+        .onTapGesture { if g.schaltbar { haus.schalte(g) } }
+    }
+
+    /// Großer senkrechter Regler wie in Apple Home: ziehen = Helligkeit, tippen oben/unten = an/aus.
+    private func regler(_ g: HausGeraet) -> some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            let anteil = g.an ? hell / 100 : 0
+            ZStack(alignment: .bottom) {
+                RoundedRectangle(cornerRadius: 34, style: .continuous).fill(.white.opacity(0.12))
+                RoundedRectangle(cornerRadius: 34, style: .continuous)
+                    .fill(g.lichtfarbe.gradient)
+                    .frame(height: max(0, h * anteil))
+                    .animation(.interactiveSpring(response: 0.25), value: anteil)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+            .overlay(alignment: .bottom) {
+                Image(systemName: g.an ? "lightbulb.fill" : "lightbulb").font(.title2).foregroundStyle(g.an ? .black.opacity(0.6) : .white.opacity(0.7)).padding(.bottom, 22)
+            }
+            .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                hell = max(1, min(100, (1 - v.location.y / h) * 100))
+                if Date().timeIntervalSince(zuletztGesendet) > 0.2 {           // während des Ziehens 5× pro Sekunde senden
+                    zuletztGesendet = Date(); haus.schalte(g, aktion: "helligkeit", wert: Int(hell))
+                }
+            }.onEnded { _ in haus.schalte(g, aktion: "helligkeit", wert: Int(hell)) })
+            .sensoryFeedback(.selection, trigger: Int(hell) / 10)
+        }
+        .frame(width: 130, height: 300)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement()
+        .accessibilityLabel("Helligkeit")
+        .accessibilityValue("\(Int(hell)) Prozent")
+        .accessibilityAdjustableAction { r in
+            hell = max(1, min(100, hell + (r == .increment ? 10 : -10))); haus.schalte(g, aktion: "helligkeit", wert: Int(hell))
+        }
+    }
+
+    private func weisstoene(_ g: HausGeraet) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Weißtöne").font(.headline)
+            HStack(spacing: 14) {
+                ForEach(Self.weiss, id: \.1) { name, k in
+                    let aktiv = g.licht?.hs == nil && abs((g.licht?.kelvin ?? 0) - k) < 250
+                    Button { kelvin = Double(k); haus.schalte(g, aktion: "farbtemperatur", wert: k) } label: {
+                        VStack(spacing: 6) {
+                            Circle().fill(LichtDaten.farbe(kelvin: k)).frame(width: 46, height: 46)
+                                .overlay(Circle().strokeBorder(.white, lineWidth: aktiv ? 3 : 0))
+                            Text(name).font(.caption2)
+                        }
+                    }.buttonStyle(.plain).frame(maxWidth: .infinity)
+                }
+            }
+            Slider(value: $kelvin, in: Double(g.licht?.kmin ?? 2200)...Double(g.licht?.kmax ?? 6500), step: 100) { e in
+                if !e { haus.schalte(g, aktion: "farbtemperatur", wert: Int(kelvin)) }
+            }
+            .tint(LichtDaten.farbe(kelvin: Int(kelvin)))
+        }
+        .padding(16).glassEffect(.regular, in: .rect(cornerRadius: 22))
+    }
+
+    private func farbwahl(_ g: HausGeraet) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Farben").font(.headline)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 14) {
+                ForEach(Self.farben, id: \.0) { name, h, sat in
+                    let aktiv = (g.licht?.hs).map { abs($0[0] - h) < 12 && $0[1] > 30 } ?? false
+                    Button { haus.schalte(g, aktion: "farbe", wert: [h, sat]) } label: {
+                        Circle().fill(Color(hue: h / 360, saturation: sat / 100, brightness: 1)).frame(width: 46, height: 46)
+                            .overlay(Circle().strokeBorder(.white, lineWidth: aktiv ? 3 : 0))
+                    }.buttonStyle(.plain).accessibilityLabel(name)
+                }
+            }
+            ColorPicker("Eigene Farbe", selection: $eigeneFarbe, supportsOpacity: false)
+                .onChange(of: eigeneFarbe) { _, f in
+                    var hu: CGFloat = 0, sa: CGFloat = 0, br: CGFloat = 0, al: CGFloat = 0
+                    UIColor(f).getHue(&hu, saturation: &sa, brightness: &br, alpha: &al)
+                    haus.schalte(g, aktion: "farbe", wert: [Double(hu * 360), Double(sa * 100)])
+                }
+        }
+        .padding(16).glassEffect(.regular, in: .rect(cornerRadius: 22))
     }
 }
 

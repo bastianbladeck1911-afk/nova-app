@@ -14,16 +14,25 @@ struct HeuteAnsicht: View {
     @State private var abgehakt: Set<String> = []
     @Environment(\.openURL) private var oeffne
     @FocusState private var tippt: Bool
+    @Environment(\.horizontalSizeClass) private var breite
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     wetter
+                    zusammenfassung
                     if !stand.verbunden { offline }
-                    wichtig
-                    deinTag
-                    erinnerungen
+                    if breite == .regular {                      // iPad: zwei Spalten statt einer langen
+                        HStack(alignment: .top, spacing: 20) {
+                            VStack(alignment: .leading, spacing: 8) { wichtig; erinnerungen }
+                            VStack(alignment: .leading, spacing: 8) { deinTag }
+                        }
+                    } else {
+                        wichtig
+                        deinTag
+                        erinnerungen
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 30)
@@ -80,6 +89,23 @@ struct HeuteAnsicht: View {
             }
             .buttonStyle(.plain)
         }
+    }
+
+    /// Ein Satz über den Tag, wie ein Assistent ihn sagen würde.
+    @ViewBuilder private var zusammenfassung: some View {
+        let jetzt = Zeit.jetzt()
+        let heute = stand.termine.filter { Calendar.current.isDate($0.start, inSameDayAs: jetzt) && $0.schluss > jetzt }
+        let faellig = stand.erinnerungen.filter { e in e.datum.map { Calendar.current.isDateInToday($0) || $0 < jetzt } ?? false }.count
+        let teile: [String] = [
+            heute.isEmpty ? "Heute keine Termine mehr" : heute.count == 1 ? "Noch 1 Termin" : "Noch \(heute.count) Termine",
+            heute.first.map { "als Nächstes \($0.titel) um \(Zeit.uhr($0.start))" },
+            faellig > 0 ? (faellig == 1 ? "1 Erinnerung fällig" : "\(faellig) Erinnerungen fällig") : nil,
+        ].compactMap { $0 }
+        Text(teile.joined(separator: " · "))
+            .font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.85))
+            .padding(.horizontal, 4).padding(.top, 2)
+            .contentTransition(.opacity)
+            .animation(.smooth, value: teile)
     }
 
     private var offline: some View {

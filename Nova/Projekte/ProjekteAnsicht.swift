@@ -11,7 +11,7 @@ struct ProjekteAnsicht: View {
         @Bindable var stand = stand
         NavigationStack(path: $stand.projektPfad) {
             ScrollView {
-                LazyVStack(spacing: 12) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 330), spacing: 12, alignment: .top)], spacing: 12) {   // iPad: mehrere Spalten
                     ForEach(stand.projekte) { p in
                         NavigationLink(value: p) {
                             ProjektKarte(projekt: p).matchedTransitionSource(id: p.id, in: zoom)
