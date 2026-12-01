@@ -1,9 +1,11 @@
 name: TestFlight
 # Baut die Nova-App auf einem Mac bei GitHub, signiert automatisch mit dem App-Store-Connect-Schlüssel
 # und lädt sie zu TestFlight hoch. Schlüssel und Nova-Adresse kommen nur aus Secrets, nie aus dem Repo.
-# Zurzeit nur von Hand: GitHub-Mac-Minuten sind aufgebraucht, gebaut wird bei Codemagic (codemagic.yaml).
+# Repo ist seit 01.12.2026 öffentlich: GitHub-Macs sind dafür gratis. Jeder Stand auf main wird gebaut.
 on:
   workflow_dispatch: {}
+  push:
+    branches: [main]
 concurrency:
   group: testflight
   cancel-in-progress: false
@@ -44,7 +46,7 @@ jobs:
           xcodebuild -project Nova.xcodeproj -scheme Nova -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Nova.xcarchive" archive \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            NOVA_URL="$NOVA_URL" CURRENT_PROJECT_VERSION="${{ github.run_number }}" | tail -40
+            NOVA_URL="$NOVA_URL" CURRENT_PROJECT_VERSION="$(( ${{ github.run_number }} + 20 ))" | tail -40
           test -d "$RUNNER_TEMP/Nova.xcarchive"
           # Fähigkeiten (Health, Home, Siri, NFC) als vorläufige Signatur ins Archiv, damit der Export sie übernimmt
           app="$(ls -d "$RUNNER_TEMP/Nova.xcarchive/Products/Applications/"*.app)"

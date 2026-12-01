@@ -11,11 +11,7 @@ workflows:
       groups:
         - nova            # NOVA_URL, und falls keine Anbindung genutzt wird: ASC_KEY_P8, ASC_KEY_ID, ASC_ISSUER_ID
     triggering:
-      events: [push]      # wie früher bei GitHub: jeder Stand auf main wird automatisch gebaut
-      branch_patterns:
-        - pattern: main
-          include: true
-      cancel_previous_builds: true
+      events: []          # Reserve, nur von Hand: gebaut wird wieder bei GitHub (Repo öffentlich)
     scripts:
       - name: Xcode und Projekt
         script: |
