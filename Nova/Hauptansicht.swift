@@ -71,6 +71,9 @@ struct Hauptansicht: View {
         }
         .preferredColorScheme(.dark)
         .sensoryFeedback(.impact(weight: .light), trigger: stand.aktivitaetOffen)
+        .onOpenURL { u in                                    // nova://projekt/<id> aus der Dynamic Island oder dem Sperrbildschirm
+            if u.scheme == "nova", u.host == "projekt", let pid = u.pathComponents.dropFirst().first { oeffneProjekt(pid) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .novaOeffneProjekt)) { n in
             if let pid = n.object as? String { oeffneProjekt(pid) }      // Mitteilung angetippt
         }
@@ -96,6 +99,7 @@ struct Hauptansicht: View {
             Tab("Projekte", systemImage: "square.stack.fill", value: .projekte) { ProjekteAnsicht() }
             Tab("Frag Nova", systemImage: "sparkle.magnifyingglass", value: .frag, role: .search) { FragAnsicht() }
         }
+        .tabViewStyle(.sidebarAdaptable)                   // iPad: Seitenleiste, iPhone: Tab-Leiste
         .tabBarMinimizeBehavior(.onScrollDown)
         .environment(\.wechsleBereich) { z in withAnimation(.smooth) { bereich = z } }
         .tint(.white)

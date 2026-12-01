@@ -73,7 +73,24 @@ struct ChatAnsicht: View {
     @State private var text = ""
     @State private var antwortet = false
     @State private var gesendet = 0
+    @State private var hoert = false
     @FocusState private var tippt: Bool
+
+    private func diktatAn() {
+        hoert = true; tippt = false
+        Zugriff.shared.diktatZiel = { d in
+            if let t = d["text"] as? String { text = t }
+            if d["fehler"] != nil || d["fertig"] as? Bool == true { diktatAus() }
+        }
+        Task { await Zugriff.shared.diktatStart() }
+    }
+
+    private func diktatAus() {
+        guard hoert else { return }
+        hoert = false
+        Zugriff.shared.diktatZiel = nil
+        Zugriff.shared.diktatStopp()
+    }
 
     private var alle: [Eintrag] {
         let basis = verlauf.filter { $0.wer != "routine" }
@@ -136,18 +153,33 @@ struct ChatAnsicht: View {
             TextField("Nachricht an Nova", text: $text, axis: .vertical)
                 .lineLimit(1...6).focused($tippt)
                 .padding(.leading, 16).padding(.vertical, 10)
-            Button { Task { await sende() } } label: {
-                Image(systemName: antwortet ? "ellipsis" : "arrow.up")
-                    .font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 30, height: 30)
-                    .background(Circle().fill(leer || antwortet ? Color.white.opacity(0.15) : Color.blue))
+            if leer && !antwortet {                         // leer: Mikrofon (sprechen statt tippen), wie in iMessage
+                Button { hoert ? diktatAus() : diktatAn() } label: {
+                    Image(systemName: hoert ? "waveform" : "mic.fill")
+                        .font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                        .symbolEffect(.variableColor.iterative, isActive: hoert)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(hoert ? Color.red : Color.white.opacity(0.15)))
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 6).padding(.bottom, 5)
+                .accessibilityLabel(hoert ? "Zuhören beenden" : "Sprechen")
+                .transition(.scale.combined(with: .opacity))
+            } else {
+                Button { if hoert { diktatAus() }; Task { await sende() } } label: {
+                    Image(systemName: antwortet ? "ellipsis" : "arrow.up")
+                        .font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(leer || antwortet ? Color.white.opacity(0.15) : Color.blue))
+                }
+                .buttonStyle(.plain)
+                .disabled(antwortet || leer)
+                .padding(.trailing, 6).padding(.bottom, 5)
+                .accessibilityLabel("Senden")
+                .transition(.scale.combined(with: .opacity))
             }
-            .buttonStyle(.plain)
-            .disabled(antwortet || leer)
-            .padding(.trailing, 6).padding(.bottom, 5)
-            .accessibilityLabel("Senden")
-            .animation(.smooth(duration: 0.2), value: leer)
         }
+        .animation(.smooth(duration: 0.2), value: leer)
         .glassEffect(.regular, in: .rect(cornerRadius: 21))
         .padding(.horizontal, 14).padding(.bottom, 8).padding(.top, 4)
         // Text, der darunter durchläuft, blendet sanft aus statt mit dem Eingabefeld zu überlappen
@@ -212,6 +244,7 @@ struct Blase: View {
                         }
                         Text(quelle?.text ?? eintrag.text)
                             .font(.body)
+                            .contextMenu { Button { UIPasteboard.general.string = quelle?.text ?? eintrag.text } label: { Label("Kopieren", systemImage: "doc.on.doc") } }
                             .padding(.horizontal, 14).padding(.vertical, 9)
                             .foregroundStyle(.white)
                             .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(red: 0.04, green: 0.47, blue: 1)))
@@ -226,6 +259,7 @@ struct Blase: View {
                         Label("Nova", systemImage: "sparkle").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.55))
                     }
                     AntwortText(text: eintrag.text)
+                        .contextMenu { Button { UIPasteboard.general.string = eintrag.text } label: { Label("Kopieren", systemImage: "doc.on.doc") } }
                     if let f = eintrag.frage {
                         Text(f.text).font(.body.weight(.semibold)).padding(.top, 4)
                         if let w = antworten { AntwortKnoepfe(optionen: f.optionen, waehle: w).padding(.top, 2) }

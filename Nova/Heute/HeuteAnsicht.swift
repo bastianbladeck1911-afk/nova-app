@@ -11,6 +11,8 @@ struct HeuteAnsicht: View {
     @State private var wetterBlatt = false
     @State private var neu = ""
     @State private var erledigt = 0
+    @State private var abgehakt: Set<String> = []
+    @Environment(\.openURL) private var oeffne
     @FocusState private var tippt: Bool
 
     var body: some View {
@@ -157,6 +159,13 @@ struct HeuteAnsicht: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        if stand.darfKalender { Button { terminBearbeiten = TerminZiel(termin: t) } label: { Label("Bearbeiten", systemImage: "pencil") } }
+                        if let o = t.ort, !o.isEmpty, let u = URL(string: "maps://?daddr=" + (o.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")) {
+                            Button { oeffne(u) } label: { Label("Route in Karten", systemImage: "car.fill") }
+                        }
+                        Button { UIPasteboard.general.string = "\(t.titel), \(tagText(t))" } label: { Label("Kopieren", systemImage: "doc.on.doc") }
+                    }
                 }
             }
         }
@@ -176,9 +185,10 @@ struct HeuteAnsicht: View {
             GlasGruppe {
                 ForEach(Array(stand.erinnerungen.prefix(6).enumerated()), id: \.element.id) { i, e in
                     Zeile(trenner: i > 0) {
-                        Button { erledigt += 1; stand.erledige(e) } label: {
-                            Image(systemName: "circle").font(.title2)
-                                .foregroundStyle(e.ueberfaellig ? Color.orange : .white.opacity(0.55))
+                        Button { hake(e) } label: {
+                            Image(systemName: abgehakt.contains(e.id) ? "checkmark.circle.fill" : "circle").font(.title2)
+                                .foregroundStyle(abgehakt.contains(e.id) ? Color.green : e.ueberfaellig ? Color.orange : .white.opacity(0.55))
+                                .contentTransition(.symbolEffect(.replace))
                                 .contentShape(.circle)
                         }
                         .buttonStyle(.plain).accessibilityLabel("\(e.titel) abhaken")
@@ -195,6 +205,11 @@ struct HeuteAnsicht: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    .contextMenu {
+                        Button { hake(e) } label: { Label("Erledigt", systemImage: "checkmark.circle") }
+                        Button { erinnerung = e } label: { Label("Bearbeiten", systemImage: "pencil") }
+                        Button(role: .destructive) { stand.loesche(e) } label: { Label("Löschen", systemImage: "trash") }
+                    }
                     .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .trailing).combined(with: .opacity)))
                 }
                 Zeile(trenner: !stand.erinnerungen.isEmpty) {
@@ -205,6 +220,13 @@ struct HeuteAnsicht: View {
                 }
             }
         }
+    }
+
+    /// Abhaken mit kurzem Häkchen, dann gleitet die Erinnerung weg (wie in Apples Erinnerungen)
+    private func hake(_ e: Erinnerung) {
+        erledigt += 1
+        withAnimation(.smooth(duration: 0.25)) { _ = abgehakt.insert(e.id) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { stand.erledige(e); abgehakt.remove(e.id) }
     }
 
     private func faelligText(_ d: Date) -> String {

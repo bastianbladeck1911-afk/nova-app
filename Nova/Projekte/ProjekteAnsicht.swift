@@ -65,6 +65,9 @@ struct ProjekteAnsicht: View {
 
 struct ProjektKarte: View {
     let projekt: Projekt
+    @Environment(NovaStand.self) private var stand
+    private var auftrag: Auftrag? { stand.auftraege.first { $0.pid == projekt.id && ($0.status == "laeuft" || $0.status == "wartet") } }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
@@ -78,6 +81,22 @@ struct ProjektKarte: View {
                 Text(ohneFormatierung(l)).font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
             } else if let b = projekt.beschreibung, !b.isEmpty {
                 Text(b).font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
+            }
+            if let a = auftrag {                            // Nova arbeitet hier gerade oder wartet auf dich
+                HStack(spacing: 8) {
+                    if a.status == "laeuft" {
+                        ProgressView().controlSize(.mini).tint(.white)
+                        Text(a.stand?.isEmpty == false ? a.stand! : "Nova arbeitet …").lineLimit(1)
+                    } else {
+                        Image(systemName: "questionmark.bubble.fill").foregroundStyle(.orange)
+                        Text("Wartet auf deine Antwort").lineLimit(1)
+                    }
+                }
+                .font(.footnote.weight(.medium))
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(Capsule().fill((a.status == "laeuft" ? Color.cyan : .orange).opacity(0.18)))
+                .padding(.top, 4)
+                .transition(.opacity.combined(with: .scale(scale: 0.95)))
             }
         }
         .padding(18)

@@ -35,6 +35,7 @@ final class Rufer: NSObject, UNUserNotificationCenterDelegate, PKPushRegistryDel
         var d: [String: String] = [:]
         if let a = UserDefaults.standard.string(forKey: "nova.push.apns") { d["apns"] = a }
         if let v = UserDefaults.standard.string(forKey: "nova.push.voip") { d["voip"] = v }
+        if let l = UserDefaults.standard.string(forKey: "nova.push.livestart") { d["livestart"] = l }
         return d
     }
 
@@ -212,6 +213,7 @@ extension Notification.Name { static let novaOeffneProjekt = Notification.Name("
 final class NovaAppDelegat: NSObject, UIApplicationDelegate {
     func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         Rufer.shared.starte()
+        Task { @MainActor in Live.shared.starte() }        // Nova in der Dynamic Island
         return true
     }
     func application(_ a: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken t: Data) { Rufer.shared.merkeMarke(t, art: "apns") }

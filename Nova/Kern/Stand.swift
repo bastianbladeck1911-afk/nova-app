@@ -49,6 +49,7 @@ final class NovaStand {
     func ladeAuftraege() async {
         guard !Zeit.demo, let l = try? await Dienst.shared.hole("/api/auftraege", als: AuftragListe.self) else { return }
         if l.auftraege != auftraege { withAnimation(.smooth) { auftraege = l.auftraege } }
+        Live.shared.gleiche(l.auftraege)
     }
     var laeuftEtwas: Bool { auftraege.contains { $0.status == "laeuft" } }
     var offeneAktivitaet: Int { auftraege.filter { $0.status != "laeuft" }.count + (laeuftEtwas ? 1 : 0) }

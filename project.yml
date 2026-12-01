@@ -28,6 +28,20 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Nova/Nova.entitlements
     dependencies:
       - target: NovaUhr
+      - target: NovaWidgets
+  NovaWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - NovaWidgets
+      - Nova/Kern/NovaArbeit.swift
+    settings:
+      base:
+        PRODUCT_NAME: NovaWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: de.basti.nova.NovaWidgets
+        INFOPLIST_FILE: NovaWidgets/Info.plist
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
   NovaUhr:
     type: application
     platform: watchOS
