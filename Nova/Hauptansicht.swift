@@ -38,6 +38,7 @@ struct Hauptansicht: View {
 
     var body: some View {
         GeometryReader { geo in
+            let oben = geo.safeAreaInsets.top, unten = geo.safeAreaInsets.bottom
             let breite = min(geo.size.width * 0.88, 420)
             let offen = stand.aktivitaetOffen
             let x = offen ? min(0, zug) : -breite + max(0, zug)
@@ -55,6 +56,7 @@ struct Hauptansicht: View {
                     .gesture(DragGesture(minimumDistance: 8).onChanged { zug = max(0, $0.translation.width) }
                         .onEnded { v in withAnimation(.smooth(duration: 0.35)) { stand.aktivitaetOffen = v.translation.width > breite * 0.3 || v.predictedEndTranslation.width > breite * 0.6; zug = 0 } })
                 AktivitaetAnsicht(schliessen: schliesse, oeffne: oeffneProjekt)
+                    .padding(.top, oben + 6).padding(.bottom, unten)          // frei von Uhrzeit und Dynamic Island
                     .frame(width: breite).frame(maxHeight: .infinity)
                     .background(ProjektGrund())
                     .clipShape(.rect(topLeadingRadius: 0, bottomLeadingRadius: 0, bottomTrailingRadius: 34, topTrailingRadius: 34))
@@ -65,8 +67,8 @@ struct Hauptansicht: View {
                     .ignoresSafeArea(edges: .bottom)
             }
             .animation(.smooth(duration: 0.35), value: offen)
+            .ignoresSafeArea()
         }
-        .ignoresSafeArea()
         .preferredColorScheme(.dark)
         .sensoryFeedback(.impact(weight: .light), trigger: stand.aktivitaetOffen)
         .task {                                             // Aktivität aktuell halten: schnell, solange Nova arbeitet
