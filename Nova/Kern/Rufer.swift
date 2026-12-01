@@ -51,6 +51,8 @@ final class Rufer: NSObject, UNUserNotificationCenterDelegate, PKPushRegistryDel
             UNNotificationCategory(identifier: "FRAGE_JA_NEIN", actions: [ja, nein, frei], intentIdentifiers: []),
             UNNotificationCategory(identifier: "FRAGE", actions: [frei], intentIdentifiers: []),
             UNNotificationCategory(identifier: "NOVA", actions: [], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "KLINGEL", actions: [UNNotificationAction(identifier: "TUER", title: "Tür öffnen",
+                                                                                              options: [.authenticationRequired, .foreground])], intentIdentifiers: []),
         ])
         DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() }
         let r = PKPushRegistry(queue: .main)
@@ -77,6 +79,10 @@ final class Rufer: NSObject, UNUserNotificationCenterDelegate, PKPushRegistryDel
 
     func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive antwort: UNNotificationResponse, withCompletionHandler fertig: @escaping () -> Void) {
         let info = antwort.notification.request.content.userInfo
+        if antwort.actionIdentifier == "TUER" || (info["art"] as? String == "klingel") {      // Klingel: Zuhause öffnen, ggf. Tür mit Face ID
+            NotificationCenter.default.post(name: .novaKlingel, object: antwort.actionIdentifier == "TUER")
+            fertig(); return
+        }
         guard let pid = info["pid"] as? String else { fertig(); return }
         var text: String?
         switch antwort.actionIdentifier {
@@ -207,7 +213,10 @@ final class Rufer: NSObject, UNUserNotificationCenterDelegate, PKPushRegistryDel
     }
 }
 
-extension Notification.Name { static let novaOeffneProjekt = Notification.Name("novaOeffneProjekt") }
+extension Notification.Name {
+    static let novaOeffneProjekt = Notification.Name("novaOeffneProjekt")
+    static let novaKlingel = Notification.Name("novaKlingel")
+}
 
 /// App-Delegat nur für die Push-Marke (SwiftUI hat dafür keinen eigenen Weg).
 final class NovaAppDelegat: NSObject, UIApplicationDelegate {

@@ -6,6 +6,7 @@ struct ZuhauseAnsicht: View {
     @StateObject private var haus = Haus.shared
     @State private var detail: HausGeraet?
     @State private var getippt = 0
+    @State private var tuerEinrichten = false
     private let spalten = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     var body: some View {
@@ -15,6 +16,7 @@ struct ZuhauseAnsicht: View {
                     if let f = haus.fehler, haus.daten == nil {
                         ContentUnavailableView("Zuhause nicht erreichbar", systemImage: "house.slash", description: Text(f)).padding(.top, 60)
                     } else if let d = haus.daten {
+                        if let t = d.tuer { HaustuerKarte(tuer: t, haus: haus, einrichten: { tuerEinrichten = true }).padding(.top, 4) }
                         let allgemein = d.szenen.filter { $0.raum.isEmpty }
                         if !allgemein.isEmpty { szenenLeiste(allgemein).padding(.top, 2) }
                         ForEach(d.raeume) { r in raum(r, szenen: d.szenen.filter { $0.raum == r.name }) }
@@ -31,6 +33,8 @@ struct ZuhauseAnsicht: View {
             .refreshable { await haus.lade() }
             .sheet(item: $detail) { g in GeraetBlatt(geraetID: g.id) }
             .sensoryFeedback(.impact(weight: .light), trigger: getippt)
+            .sensoryFeedback(.success, trigger: haus.tuerOffen)
+            .sheet(isPresented: $tuerEinrichten) { TuerEinrichtenBlatt(haus: haus) }
             .task {                                           // solange sichtbar: alle 3 Sekunden auffrischen
                 while !Task.isCancelled { await haus.lade(); try? await Task.sleep(nanoseconds: 3_000_000_000) }
             }
@@ -171,5 +175,83 @@ struct GeraetBlatt: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { zu() } } }
         }
         .presentationDetents([.medium])
+    }
+}
+
+/// Haustür (Ring Intercom): letztes Klingeln, Akku, „Tür öffnen“ mit Face ID.
+struct HaustuerKarte: View {
+    let tuer: HausTuer
+    @ObservedObject var haus: Haus
+    var einrichten: () -> Void
+    @State private var oeffnet = false
+
+    private var zuletzt: String {
+        guard let z = tuer.zuletzt, let d = Zeit.lies(z) else { return "Noch nicht geklingelt" }
+        return "Geklingelt " + Zeit.relativ(d)
+    }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "door.left.hand.closed").font(.title2).foregroundStyle(.white)
+                .frame(width: 46, height: 46).background(Circle().fill(.white.opacity(0.14)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tuer.name).font(.headline)
+                Text(haus.tuerMeldung ?? zuletzt).font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                if let b = tuer.batterie { Label("\(b) %", systemImage: "battery.75percent").font(.caption2).foregroundStyle(.white.opacity(0.5)) }
+            }
+            Spacer()
+            if tuer.oeffnen {
+                if tuer.eingerichtet && TuerSchluessel.vorhanden {
+                    Button {
+                        oeffnet = true
+                        Task { await haus.oeffneTuer(); oeffnet = false }
+                    } label: {
+                        Label(oeffnet ? "…" : "Öffnen", systemImage: "faceid").font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            .background(Capsule().fill(Color(red: 0.04, green: 0.47, blue: 1)))
+                    }
+                    .buttonStyle(.plain).disabled(oeffnet)
+                    .accessibilityLabel("Haustür öffnen mit Face ID")
+                } else {
+                    Button("Einrichten", action: einrichten).font(.subheadline.weight(.semibold)).buttonStyle(.glass)
+                }
+            }
+        }
+        .padding(14)
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+    }
+}
+
+/// Einmalige Einrichtung: Schlüssel im Sicherheitschip erzeugen, Prüfcode zeigen, Basti gibt per sudo frei.
+struct TuerEinrichtenBlatt: View {
+    @ObservedObject var haus: Haus
+    @Environment(\.dismiss) private var zu
+    @State private var code: String?
+    @State private var fehler: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text("Damit nur du mit Face ID die Haustür öffnen kannst, legt Nova einen Schlüssel im Sicherheitschip deines iPhones an. Er verlässt das iPhone nie.")
+                }
+                if let c = code {
+                    Section("Prüfcode") {
+                        Text(c).font(.system(.title2, design: .monospaced).weight(.semibold)).frame(maxWidth: .infinity)
+                    }
+                    Section("Jetzt am Nova-Server freigeben") {
+                        Text("sudo sh ~/Claude/NOVA-Butler-Konzept/tresor/tuer-freigeben.sh").font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                        Text("Das Skript zeigt einen Prüfcode. Nur wenn er genau diesem entspricht, mit „ja“ bestätigen.").font(.footnote).foregroundStyle(.secondary)
+                    }
+                } else if let f = fehler {
+                    Section { Text(f).foregroundStyle(.red) }
+                } else {
+                    Section { Button("Schlüssel anlegen") { Task { do { code = try await haus.richteTuerEin() } catch { fehler = error.localizedDescription } } } }
+                }
+            }
+            .navigationTitle("Haustür einrichten").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { zu(); Task { await haus.lade() } } } }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

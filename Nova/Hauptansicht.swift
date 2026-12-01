@@ -74,6 +74,10 @@ struct Hauptansicht: View {
         .onOpenURL { u in                                    // nova://projekt/<id> aus der Dynamic Island oder dem Sperrbildschirm
             if u.scheme == "nova", u.host == "projekt", let pid = u.pathComponents.dropFirst().first { oeffneProjekt(pid) }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .novaKlingel)) { n in
+            schliesse(); bereich = .zuhause                     // Klingel-Mitteilung: Zuhause zeigen, bei „Tür öffnen“ gleich Face ID
+            if n.object as? Bool == true { Task { await Haus.shared.lade(); await Haus.shared.oeffneTuer() } }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .novaOeffneProjekt)) { n in
             if let pid = n.object as? String { oeffneProjekt(pid) }      // Mitteilung angetippt
         }

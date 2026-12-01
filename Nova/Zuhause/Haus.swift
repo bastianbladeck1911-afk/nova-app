@@ -49,7 +49,8 @@ struct HausGeraet: Codable, Identifiable, Hashable {
 }
 struct HausRaum: Codable, Identifiable, Hashable { var name: String; var geraete: [HausGeraet]; var id: String { name } }
 struct HausSzene: Codable, Identifiable, Hashable { var id: String; var name: String; var raum: String }
-struct HausDaten: Codable { var raeume: [HausRaum]; var szenen: [HausSzene] }
+struct HausTuer: Codable, Hashable { var name: String; var zuletzt: String?; var batterie: String?; var oeffnen: Bool; var id: String?; var eingerichtet: Bool }
+struct HausDaten: Codable { var raeume: [HausRaum]; var szenen: [HausSzene]; var tuer: HausTuer? }
 
 @MainActor
 final class Haus: ObservableObject {
@@ -60,7 +61,7 @@ final class Haus: ObservableObject {
     func lade() async {
         do {
             let d = try await Dienst.shared.hole("/api/haus", als: HausDaten.self)
-            if d.raeume != daten?.raeume || d.szenen != daten?.szenen { withAnimation(.smooth(duration: 0.25)) { daten = d } }
+            if d.raeume != daten?.raeume || d.szenen != daten?.szenen || d.tuer != daten?.tuer { withAnimation(.smooth(duration: 0.25)) { daten = d } }
             fehler = nil
             Ablage.schreib("haus", d)
         } catch { fehler = error.localizedDescription }
@@ -74,6 +75,32 @@ final class Haus: ObservableObject {
     }
 
     func szene(_ s: HausSzene) { Task { await sende(["id": s.id, "aktion": "an"]) } }
+
+    // MARK: Haustür
+    @Published var tuerMeldung: String?
+    @Published var tuerOffen = 0                           // zählt hoch bei Erfolg (Vibration)
+
+    /// Face ID → Unterschrift aus dem Sicherheitschip → Nova-Server → Tresor prüft → Tür auf.
+    func oeffneTuer() async {
+        guard let id = daten?.tuer?.id else { tuerMeldung = "Kein Türöffner gefunden."; return }
+        do {
+            let zeit = Int(Date().timeIntervalSince1970)
+            let sig = try await TuerSchluessel.unterschreibe(id, zeit: zeit)
+            struct Ok: Decodable { var ok: Bool }
+            _ = try await Dienst.shared.schicke("/api/tuer/oeffnen", ["zeit": zeit, "signatur": sig], als: Ok.self)
+            tuerOffen += 1
+            tuerMeldung = "Tür ist offen."
+        } catch {
+            tuerMeldung = error.localizedDescription
+        }
+    }
+
+    /// Einmalig: Schlüssel im Sicherheitschip erzeugen und anmelden. Gibt den Prüfcode zurück.
+    func richteTuerEin() async throws -> String {
+        let pub = try TuerSchluessel.oeffentlich()
+        struct Code: Decodable { var pruefcode: String }
+        return try await Dienst.shared.schicke("/api/tuer/schluessel", ["pub": pub], als: Code.self).pruefcode
+    }
 
     private func sende(_ d: [String: Any]) async {
         do {
