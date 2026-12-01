@@ -21,16 +21,17 @@ struct ProjektAnsicht: View {
             .pickerStyle(.segmented)
             .padding(.horizontal, 16).padding(.vertical, 8)
 
-            Group {
-                switch reiter {
-                case .chat: ChatAnsicht(projekt: projekt, verlauf: detail?.verlauf ?? [], neu: lade)
-                case .meldungen: MeldungenAnsicht(verlauf: detail?.verlauf ?? [], routinen: detail?.routinen ?? [], wolke: wolke)
-                case .routinen: RoutinenAnsicht(routinen: detail?.routinen ?? [], wolke: wolke)
-                case .notizen: NotizenAnsicht(projekt: projekt, text: detail?.notizen ?? "")
-                }
+            // Links und rechts wischen blättert zwischen den Bereichen (wie Seiten in iOS)
+            TabView(selection: $reiter.animation(.smooth)) {
+                ChatAnsicht(projekt: projekt, verlauf: detail?.verlauf ?? [], neu: lade).tag(Reiter.chat)
+                MeldungenAnsicht(verlauf: detail?.verlauf ?? [], routinen: detail?.routinen ?? [], wolke: wolke)
+                    .refreshable { await lade() }.tag(Reiter.meldungen)
+                RoutinenAnsicht(routinen: detail?.routinen ?? [], wolke: wolke)
+                    .refreshable { await lade() }.tag(Reiter.routinen)
+                NotizenAnsicht(projekt: projekt, text: detail?.notizen ?? "").tag(Reiter.notizen)
             }
+            .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(maxHeight: .infinity)
-            .refreshable { await lade() }
         }
         .background { Himmel(lage: nil, gedimmt: true) }
         .navigationTitle(projekt.name)
@@ -80,7 +81,7 @@ struct ChatAnsicht: View {
     var body: some View {
         ScrollViewReader { leser in
             ScrollView {
-                LazyVStack(spacing: 10) {
+                LazyVStack(spacing: 18) {
                     if alle.isEmpty {
                         ContentUnavailableView("Schreib Nova", systemImage: "bubble.left.and.text.bubble.right",
                                                description: Text("Frag etwas zu \(projekt.name) oder gib einen Auftrag."))
@@ -94,11 +95,12 @@ struct ChatAnsicht: View {
                         HStack { DenktPunkte(); Spacer() }.padding(.leading, 4).id("denkt")
                     }
                 }
-                .padding(.horizontal, 14).padding(.vertical, 10)
+                .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 16)
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom)
+            .refreshable { await neu() }
             .onChange(of: alle.count) { withAnimation(.smooth) { leser.scrollTo(alle.count - 1, anchor: .bottom) } }
             .onChange(of: alle.last?.text) { leser.scrollTo(alle.count - 1, anchor: .bottom) }
         }
@@ -113,19 +115,25 @@ struct ChatAnsicht: View {
     }
 
     private var eingabe: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        let leer = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return HStack(alignment: .bottom, spacing: 6) {
             TextField("Nachricht an Nova", text: $text, axis: .vertical)
                 .lineLimit(1...6).focused($tippt)
-                .padding(.horizontal, 16).padding(.vertical, 11)
-                .glassEffect(.regular, in: .rect(cornerRadius: 22))
+                .padding(.leading, 16).padding(.vertical, 10)
             Button { Task { await sende() } } label: {
-                Image(systemName: antwortet ? "ellipsis" : "arrow.up").font(.body.weight(.bold)).frame(width: 30, height: 30)
+                Image(systemName: antwortet ? "ellipsis" : "arrow.up")
+                    .font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(leer || antwortet ? Color.white.opacity(0.15) : Color.blue))
             }
-            .buttonStyle(.glassProminent).buttonBorderShape(.circle)
-            .disabled(antwortet || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .buttonStyle(.plain)
+            .disabled(antwortet || leer)
+            .padding(.trailing, 6).padding(.bottom, 5)
             .accessibilityLabel("Senden")
+            .animation(.smooth(duration: 0.2), value: leer)
         }
-        .padding(.horizontal, 12).padding(.bottom, 8).padding(.top, 4)
+        .glassEffect(.regular, in: .rect(cornerRadius: 21))
+        .padding(.horizontal, 14).padding(.bottom, 8).padding(.top, 4)
     }
 
     private func sende() async {
@@ -154,25 +162,88 @@ struct Blase: View {
     let eintrag: Eintrag
     var zeigeZeit = false
     private var meine: Bool { eintrag.wer == "du" }
+    /// „[per Uhr] …“ als Symbol statt Text
+    private var quelle: (symbol: String, text: String, name: String)? {
+        for (marke, symbol, name) in [("[per Uhr] ", "applewatch", "per Uhr"), ("[per Siri] ", "waveform", "per Siri"), ("[per Sprache] ", "mic.fill", "gesprochen")]
+            where eintrag.text.hasPrefix(marke) {
+            return (symbol, String(eintrag.text.dropFirst(marke.count)), name)
+        }
+        return nil
+    }
 
     var body: some View {
-        VStack(alignment: meine ? .trailing : .leading, spacing: 4) {
+        VStack(alignment: meine ? .trailing : .leading, spacing: 6) {
             if zeigeZeit, let d = Zeit.lies(eintrag.zeit) {
-                Text(Zeit.tagUhr(d)).font(.caption2).foregroundStyle(.white.opacity(0.5))
-                    .frame(maxWidth: .infinity)
+                Text(Zeit.tagUhr(d)).font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.45))
+                    .frame(maxWidth: .infinity).padding(.bottom, 2)
             }
-            HStack {
-                if meine { Spacer(minLength: 50) }
-                Group {
-                    if eintrag.text.isEmpty { DenktPunkte() }
-                    else { Text(markdown(eintrag.text)).textSelection(.enabled) }
+            if meine {
+                HStack {
+                    Spacer(minLength: 60)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        if let q = quelle {
+                            Label(q.name, systemImage: q.symbol).font(.caption2.weight(.semibold)).foregroundStyle(.white.opacity(0.6))
+                                .labelStyle(.titleAndIcon)
+                        }
+                        Text(quelle?.text ?? eintrag.text)
+                            .font(.body)
+                            .padding(.horizontal, 14).padding(.vertical, 9)
+                            .background(RoundedRectangle(cornerRadius: 19, style: .continuous).fill(Color.blue.gradient))
+                            .textSelection(.enabled)
+                    }
                 }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background { if meine { RoundedRectangle(cornerRadius: 20).fill(Color.blue.gradient) } }
-                .glassEffect(meine ? .identity : .regular, in: .rect(cornerRadius: 20))
-                if !meine { Spacer(minLength: 50) }
+            } else if eintrag.text.isEmpty {
+                DenktPunkte()
+            } else {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "sparkle").font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
+                        .frame(width: 22, height: 22).background(Circle().fill(.white.opacity(0.12))).padding(.top, 1)
+                    AntwortText(text: eintrag.text)
+                    Spacer(minLength: 12)
+                }
             }
         }
+    }
+}
+
+/// Novas Antwort, wie in hochwertigen Chat-Apps: frei auf dem Hintergrund, Absätze, Aufzählungen mit Punkten, Überschriften dezent fett.
+struct AntwortText: View {
+    let text: String
+    private enum Block: Hashable { case absatz(String), punkt(String), titel(String) }
+
+    private var bloecke: [Block] {
+        var aus: [Block] = [], absatz: [String] = []
+        func schliesse() { if !absatz.isEmpty { aus.append(.absatz(absatz.joined(separator: "\n"))); absatz = [] } }
+        for roh in text.components(separatedBy: "\n") {
+            let z = roh.trimmingCharacters(in: .whitespaces)
+            if z.isEmpty { schliesse(); continue }
+            if z.hasPrefix("- ") || z.hasPrefix("* ") || z.hasPrefix("• ") { schliesse(); aus.append(.punkt(String(z.dropFirst(2)))); continue }
+            if z.hasPrefix("#") { schliesse(); aus.append(.titel(z.drop(while: { $0 == "#" }).trimmingCharacters(in: .whitespaces))); continue }
+            absatz.append(z)
+        }
+        schliesse()
+        return aus
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(bloecke.enumerated()), id: \.offset) { _, b in
+                switch b {
+                case .absatz(let t): Text(markdown(t)).font(.body).lineSpacing(3)
+                case .titel(let t): Text(markdown(t)).font(.headline).padding(.top, 4)
+                case .punkt(let t):
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Circle().fill(.white.opacity(0.7)).frame(width: 5, height: 5).offset(y: -3)
+                        Text(markdown(t)).font(.body).lineSpacing(3)
+                    }
+                    .padding(.leading, 2)
+                }
+            }
+        }
+        .foregroundStyle(.white.opacity(0.95))
+        .textSelection(.enabled)
+        .tint(Color(red: 0.55, green: 0.78, blue: 1))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -195,8 +266,8 @@ struct DenktPunkte: View {
                     .animation(.easeInOut(duration: 0.6).repeatForever().delay(Double(i) * 0.2), value: an)
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .glassEffect(.regular, in: .capsule)
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(Capsule().fill(.white.opacity(0.1)))
         .onAppear { an = true }
         .accessibilityLabel("Nova denkt nach")
     }
