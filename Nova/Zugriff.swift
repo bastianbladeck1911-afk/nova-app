@@ -708,6 +708,7 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
     func melde() async {
         var d: [String: Any] = ["stand": await standAlle(), "termine": termine(), "erinnerungen": await erinnerungen(),
                                 "geraet": UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"]
+        if let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String, let n = Int(b) { d["app"] = n }   // für „Neue App-Fassung“
         if let o = await standort() { d["ort"] = o }
         guard let roh = try? JSONSerialization.data(withJSONObject: d), let text = String(data: roh, encoding: .utf8) else { return }
         await MainActor.run {
