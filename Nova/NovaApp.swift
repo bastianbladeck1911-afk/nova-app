@@ -1,4 +1,4 @@
-// Nova, nackt: zeigt Nova-Web im Vollbild. Die Adresse kommt beim Bauen aus einem GitHub-Secret (nie im Repo).
+// Nova: native App (Hauptansicht). Hier liegt außerdem die alte Web-Ansicht als Notausgang. Die Adresse kommt beim Bauen aus einem GitHub-Secret (nie im Repo).
 import SwiftUI
 import WebKit
 
@@ -6,26 +6,16 @@ private let grund = UIColor(red: 0.043, green: 0.039, blue: 0.051, alpha: 1)
 
 @main
 struct NovaApp: App {
+    @State private var stand = NovaStand()
+
     var body: some Scene {
         WindowGroup {
-            #if DEBUG
-            if let e = Entwurf.aktiv {                        // Gestaltungsentwürfe (nur Debug-Bau im Simulator)
-                if #available(iOS 26.0, *) { EntwurfHuelle(art: e) } else { Text("Entwurf braucht iOS 26") }
-            } else { haupt }
-            #else
-            haupt
-            #endif
+            Hauptansicht().environment(stand)
         }
-    }
-
-    private var haupt: some View {
-        NovaWeb()
-            .ignoresSafeArea()
-            .background(Color(grund))
-            .preferredColorScheme(.dark)
     }
 }
 
+/// Die alte Web-Ansicht (nur noch als Notausgang in den Einstellungen).
 struct NovaWeb: UIViewRepresentable {
     func makeCoordinator() -> Lotse { Lotse() }
 
@@ -162,7 +152,7 @@ extension WKWebView {
 final class Lotse: NSObject, WKNavigationDelegate, WKUIDelegate {
     weak var web: WKWebView?
     var vorhang: Ladevorhang?
-    let zugriff = Zugriff()
+    let zugriff = Zugriff.shared
     private var gestoert = false
 
     var adresse: URL? {

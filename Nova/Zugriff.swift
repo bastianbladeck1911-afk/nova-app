@@ -28,7 +28,7 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
     weak var web: WKWebView?
     /// Nur diese Adresse (Nova-Server) darf die Brücke nutzen und Daten bekommen.
     var adresse: URL?
-    private let speicher = EKEventStore()
+    let speicher = EKEventStore()
     private let ortung = CLLocationManager()
     private let schritte = CMPedometer()
     private let gesundheit = HKHealthStore()
@@ -45,6 +45,11 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
     private let gesundheitsTypen: Set<HKObjectType> = Set([HKQuantityTypeIdentifier.stepCount, .heartRate, .activeEnergyBurned]
         .compactMap { HKObjectType.quantityType(forIdentifier: $0) } as [HKObjectType]
         + [HKObjectType.categoryType(forIdentifier: .sleepAnalysis)].compactMap { $0 } as [HKObjectType])
+
+    /// Eine gemeinsame Instanz für die ganze App (native Ansichten und die alte Web-Brücke).
+    static let shared = Zugriff()
+    /// Ziel für Diktat-Ergebnisse in der nativen App (sonst geht es an die Web-Seite).
+    var diktatZiel: (([String: Any]) -> Void)?
 
     static let alle = ["kalender", "erinnerungen", "kontakte", "fotos", "kamera", "mikrofon", "sprache", "standort", "standortImmer",
                        "mitteilungen", "bewegung", "bluetooth", "lokalesNetz", "gesundheit", "home", "faceid", "musik", "tracking", "siri", "nfc",
@@ -142,13 +147,13 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
     }
 
     // MARK: Stand
-    private func standAlle() async -> [String: String] {
+    func standAlle() async -> [String: String] {
         var s: [String: String] = [:]
         for k in Zugriff.alle { s[k] = await stand(k) }
         return s
     }
 
-    private func stand(_ k: String) async -> String {
+    func stand(_ k: String) async -> String {
         switch k {
         case "kalender", "erinnerungen":
             switch EKEventStore.authorizationStatus(for: k == "kalender" ? .event : .reminder) {
@@ -290,7 +295,7 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
     }
 
     // MARK: Erlaubnis anfragen
-    private func frage(_ k: String) async {
+    func frage(_ k: String) async {
         switch k {
         case "kalender": _ = try? await speicher.requestFullAccessToEvents()
         case "erinnerungen": _ = try? await speicher.requestFullAccessToReminders()
@@ -449,7 +454,7 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
     }
 
     // MARK: Tests
-    private func teste(_ k: String) async -> (Bool, String) {
+    func teste(_ k: String) async -> (Bool, String) {
         if await stand(k) == "offen" { await frage(k) }
         switch k {
         case "kalender":
@@ -615,7 +620,7 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
         return f.date(from: s)
     }
 
-    private func erinnerungAendern(_ d: [String: Any]) -> (Bool, String) {
+    func erinnerungAendern(_ d: [String: Any]) -> (Bool, String) {
         guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { return (false, "Erinnerungen sind nicht erlaubt.") }
         let aktion = d["aktion"] as? String ?? ""
         let r: EKReminder
@@ -643,7 +648,7 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
         catch { return (false, "Sichern ging nicht.") }
     }
 
-    private func terminAendern(_ d: [String: Any]) -> (Bool, String) {
+    func terminAendern(_ d: [String: Any]) -> (Bool, String) {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return (false, "Kalender ist nicht erlaubt.") }
         let aktion = d["aktion"] as? String ?? ""
         let e: EKEvent
@@ -671,7 +676,7 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
     }
 
     // MARK: Daten für Nova
-    private func termine() -> [[String: Any]] {
+    func termine() -> [[String: Any]] {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
         let jetzt = Date()
         let bis = Calendar.current.date(byAdding: .day, value: 14, to: jetzt) ?? jetzt
@@ -682,7 +687,7 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
         }
     }
 
-    private func erinnerungen() async -> [[String: Any]] {
+    func erinnerungen() async -> [[String: Any]] {
         guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { return [] }
         let filter = speicher.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
         let liste: [EKReminder] = await withCheckedContinuation { c in
@@ -696,7 +701,7 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
     }
 
     private let ortsnamen = CLGeocoder()
-    private func standort() async -> [String: Any]? {
+    func standort() async -> [String: Any]? {
         let s = ortung.authorizationStatus
         guard s == .authorizedWhenInUse || s == .authorizedAlways else { return nil }
         let ort: CLLocation? = await withCheckedContinuation { c in
@@ -724,6 +729,7 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
     private var diktatAufgabe: SFSpeechRecognitionTask?
 
     private func diktatMelde(_ d: [String: Any]) {
+        if let ziel = diktatZiel { DispatchQueue.main.async { ziel(d) }; return }
         guard let roh = try? JSONSerialization.data(withJSONObject: d), let text = String(data: roh, encoding: .utf8) else { return }
         Task { @MainActor in
             guard self.istNova() else { return }
@@ -731,7 +737,7 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
         }
     }
 
-    private func diktatStart() async {
+    func diktatStart() async {
         if SFSpeechRecognizer.authorizationStatus() == .notDetermined { await frage("sprache") }
         if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined { await frage("mikrofon") }
         guard SFSpeechRecognizer.authorizationStatus() == .authorized, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
@@ -770,7 +776,7 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
         }
     }
 
-    private func diktatStopp() {
+    func diktatStopp() {
         guard diktatMotor != nil || diktatAufgabe != nil else { return }
         diktatMotor?.stop(); diktatMotor?.inputNode.removeTap(onBus: 0); diktatMotor = nil
         diktatAnfrage?.endAudio(); diktatAnfrage = nil
@@ -784,10 +790,11 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
                                 "geraet": UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"]
         if let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String, let n = Int(b) { d["app"] = n }   // für „Neue App-Fassung“
         if let o = await standort() { d["ort"] = o }
+        await Dienst.shared.sende("/api/geraet", d)   // direkt an den Nova-Server
         guard let roh = try? JSONSerialization.data(withJSONObject: d), let text = String(data: roh, encoding: .utf8) else { return }
         await MainActor.run {
             guard self.istNova() else { return }
-            _ = self.web?.evaluateJavaScript("window.novaGeraet && window.novaGeraet(\(text))", completionHandler: nil)
+            _ = self.web?.evaluateJavaScript("window.novaZugriff && window.novaZugriff({art: 'stand', stand: \(text).stand})", completionHandler: nil)
         }
     }
 }

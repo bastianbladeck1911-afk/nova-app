@@ -3,7 +3,7 @@ name: Entwurfsbilder
 on:
   workflow_dispatch: {}
   push:
-    branches: ["entwurf/**"]
+    branches: ["entwurf/**", "native/**"]
 concurrency:
   group: entwurf
   cancel-in-progress: true

@@ -1,2 +1,7 @@
-mischung -Entwurf mischung
-mischung-unten -Entwurf mischung -Unten 1
+heute -Demo
+heute-unten -Demo -Unten 1
+projekte -Demo -Bereich projekte
+chat -Demo -Bereich projekte -Projekt nova
+routinen -Demo -Bereich projekte -Projekt nova -Reiter Routinen
+frag -Demo -Bereich frag
+einstellungen -Demo -Einstellungen

@@ -1,0 +1,86 @@
+// Projekte: Liste in Glas auf dem gedimmten Himmel; ein Projekt hat Chat, Meldungen, Routinen und Notizen.
+import SwiftUI
+
+struct ProjekteAnsicht: View {
+    @Environment(NovaStand.self) private var stand
+    @State private var pfad: [Projekt] = []
+    @State private var neuFrage = false
+    @State private var neuName = ""
+
+    var body: some View {
+        NavigationStack(path: $pfad) {
+            ScrollView {
+                LazyVStack(spacing: 12) {
+                    ForEach(stand.projekte) { p in
+                        NavigationLink(value: p) { ProjektKarte(projekt: p) }
+                            .buttonStyle(.plain)
+                    }
+                    if stand.projekte.isEmpty {
+                        ContentUnavailableView("Noch keine Projekte", systemImage: "square.stack", description: Text("Leg oben rechts ein neues an."))
+                            .padding(.top, 60)
+                    }
+                }
+                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 30)
+            }
+            .scrollIndicators(.hidden)
+            .refreshable { await stand.aktualisiere() }
+            .background { Himmel(lage: stand.start.wetter?.lage, gedimmt: true) }
+            .navigationTitle("Projekte")
+            .navigationDestination(for: Projekt.self) { ProjektAnsicht(projekt: $0) }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { neuName = ""; neuFrage = true } label: { Image(systemName: "plus") }.accessibilityLabel("Neues Projekt")
+                }
+            }
+            .alert("Neues Projekt", isPresented: $neuFrage) {
+                TextField("Name", text: $neuName)
+                Button("Abbrechen", role: .cancel) {}
+                Button("Anlegen") { Task { await lege(neuName) } }
+            }
+            .onAppear { oeffneAusStart() }
+        }
+        .foregroundStyle(.white)
+    }
+
+    private func lege(_ name: String) async {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty else { return }
+        struct Neu: Decodable { var id: String }
+        if let r = try? await Dienst.shared.schicke("/api/projekte", ["name": n, "beschreibung": ""], als: Neu.self) {
+            await stand.aktualisiere()
+            if let p = stand.projekte.first(where: { $0.id == r.id }) { pfad = [p] }
+        }
+    }
+
+    /// Für die Bilder aus dem Simulator: „-Projekt nova“ öffnet gleich ein Projekt.
+    private func oeffneAusStart() {
+        let a = ProcessInfo.processInfo.arguments
+        guard Zeit.demo, let i = a.firstIndex(of: "-Projekt"), i + 1 < a.count,
+              let p = stand.projekte.first(where: { $0.id == a[i + 1] }), pfad.isEmpty else { return }
+        pfad = [p]
+    }
+}
+
+struct ProjektKarte: View {
+    let projekt: Projekt
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(projekt.name).font(.title3.weight(.semibold))
+                Spacer()
+                if let z = projekt.zuletzt.flatMap(Zeit.lies) {
+                    Text(z.formatted(.relative(presentation: .named))).font(.footnote).foregroundStyle(.white.opacity(0.55))
+                }
+            }
+            if let l = projekt.letzte, !l.isEmpty {
+                Text(l).font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
+            } else if let b = projekt.beschreibung, !b.isEmpty {
+                Text(b).font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
+        .contentShape(.rect(cornerRadius: 24))
+    }
+}
