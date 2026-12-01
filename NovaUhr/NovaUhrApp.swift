@@ -52,6 +52,11 @@ final class Bote: NSObject, ObservableObject, WCSessionDelegate, AVAudioRecorder
     @Published var pegel: CGFloat = 0
     private var rekorder: AVAudioRecorder?
     private var takt: Timer?
+    // Freihändig: wer gesprochen hat und dann 1,5 s still ist, wird automatisch gesendet; ganz ohne Sprechen wird nach 8 s verworfen.
+    private var gesprochen = false
+    private var stilleSeit: Date?
+    private var beginnZeit = Date()
+    private var verwerfen = false
 
     override init() {
         super.init()
@@ -77,11 +82,20 @@ final class Bote: NSObject, ObservableObject, WCSessionDelegate, AVAudioRecorder
             guard r.record(forDuration: 90) else { throw NSError(domain: "Nova", code: 1) }
             rekorder = r
             nimmtAuf = true
-            setze("Ich höre zu … Tippen zum Senden", fehler: false)
+            gesprochen = false; stilleSeit = nil; verwerfen = false; beginnZeit = Date()
+            setze("Ich höre zu … sendet von selbst, wenn du fertig bist", fehler: false)
             takt = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-                guard let r = self?.rekorder else { return }
+                guard let self, let r = self.rekorder else { return }
                 r.updateMeters()
-                self?.pegel = CGFloat(max(0, min(1, (r.averagePower(forChannel: 0) + 50) / 50)))
+                let db = r.averagePower(forChannel: 0)
+                self.pegel = CGFloat(max(0, min(1, (db + 50) / 50)))
+                if db > -32 { self.gesprochen = true; self.stilleSeit = nil }
+                else if self.gesprochen {
+                    if self.stilleSeit == nil { self.stilleSeit = Date() }
+                    if Date().timeIntervalSince(self.stilleSeit!) > 1.5 { self.stopp() }       // fertig gesprochen: senden
+                } else if Date().timeIntervalSince(self.beginnZeit) > 8 {
+                    self.verwerfen = true; self.stopp()                                         // nichts gesagt: nicht senden
+                }
             }
         } catch {
             setze("Das Mikrofon ließ sich nicht starten.", fehler: true)
@@ -95,6 +109,7 @@ final class Bote: NSObject, ObservableObject, WCSessionDelegate, AVAudioRecorder
         rekorder = nil
         try? AVAudioSession.sharedInstance().setActive(false)
         DispatchQueue.main.async { self.nimmtAuf = false; self.pegel = 0 }
+        if verwerfen { try? FileManager.default.removeItem(at: r.url); setze("Nichts gehört – nicht gesendet.", fehler: false); return }
         guard ok else { setze("Aufnahme fehlgeschlagen.", fehler: true); return }
         let s = WCSession.default
         guard s.activationState == .activated else { setze("Keine Verbindung zum iPhone.", fehler: true); return }
@@ -135,7 +150,7 @@ struct MitNovaSprechen: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        if !Bote.shared.nimmtAuf { Bote.shared.start() }
+        if Bote.shared.nimmtAuf { Bote.shared.stopp() } else { Bote.shared.start() }   // nochmal drücken = sofort senden
         return .result()
     }
 }
