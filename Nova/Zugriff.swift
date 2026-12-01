@@ -115,13 +115,25 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
         }
     }
 
-    /// Steht die Fähigkeit im eingebetteten Profil? (Ohne sie stürzen manche Apple-Schnittstellen ab.)
+    /// Hat die App diese Fähigkeit wirklich? Gelesen aus der Code-Signatur der App selbst (bei TestFlight und App Store
+    /// entfernt Apple das eingebettete Profil, die Signatur bleibt). Ohne Fähigkeit stürzen manche Apple-Schnittstellen ab.
+    private static let berechtigungen: String = {
+        var teile: [String] = []
+        if let pfad = Bundle.main.executablePath, let roh = try? Data(contentsOf: URL(fileURLWithPath: pfad), options: .alwaysMapped) {
+            let anfang = Data([0x3C, 0x70, 0x6C, 0x69, 0x73, 0x74]), ende = Data([0x3C, 0x2F, 0x70, 0x6C, 0x69, 0x73, 0x74, 0x3E])   // „<plist“ und „</plist>“ als Bytes, damit die Suche nicht ihre eigenen Texte findet
+            var ab = roh.startIndex
+            while let a = roh.range(of: anfang, in: ab..<roh.endIndex), let b = roh.range(of: ende, in: a.upperBound..<roh.endIndex) {
+                if b.upperBound - a.lowerBound < 200_000, let t = String(data: roh[a.lowerBound..<b.upperBound], encoding: .utf8) { teile.append(t) }
+                ab = b.upperBound
+            }
+        }
+        if let pfad = Bundle.main.path(forResource: "embedded", ofType: "mobileprovision"),
+           let roh = try? Data(contentsOf: URL(fileURLWithPath: pfad)), let t = String(data: roh, encoding: .isoLatin1) { teile.append(t) }
+        return teile.joined(separator: "\n")
+    }()
+
     private func faehig(_ schluessel: String) -> Bool {
-        guard let pfad = Bundle.main.path(forResource: "embedded", ofType: "mobileprovision"),
-              let roh = try? Data(contentsOf: pfad.isEmpty ? URL(fileURLWithPath: "/") : URL(fileURLWithPath: pfad)),
-              let text = String(data: roh, encoding: .isoLatin1),
-              let a = text.range(of: "<?xml"), let b = text.range(of: "</plist>") else { return false }
-        return String(text[a.lowerBound..<b.upperBound]).contains("<key>\(schluessel)</key>")
+        Zugriff.berechtigungen.contains("<key>" + schluessel + "</key>")
     }
 
     // MARK: Stand
