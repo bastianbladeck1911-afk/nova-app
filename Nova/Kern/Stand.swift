@@ -42,6 +42,7 @@ final class NovaStand {
         } catch {
             withAnimation { verbunden = false }
         }
+        if await GeraeteAuftraege.abarbeiten() { }          // liegengebliebene Erinnerungen usw. nachholen
         await ladeKalender()
         if !Zeit.demo { Task.detached { await Zugriff.shared.melde() } }
     }

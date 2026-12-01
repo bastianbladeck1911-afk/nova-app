@@ -218,4 +218,13 @@ final class NovaAppDelegat: NSObject, UIApplicationDelegate {
     }
     func application(_ a: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken t: Data) { Rufer.shared.merkeMarke(t, art: "apns") }
     func application(_ a: UIApplication, didFailToRegisterForRemoteNotificationsWithError e: Error) {}
+
+    /// Stiller Push vom Nova-Server: Aufträge fürs iPhone abholen (z. B. Erinnerung anlegen)
+    func application(_ a: UIApplication, didReceiveRemoteNotification info: [AnyHashable: Any],
+                     fetchCompletionHandler fertig: @escaping (UIBackgroundFetchResult) -> Void) {
+        Task {
+            let neu = await GeraeteAuftraege.abarbeiten()
+            fertig(neu ? .newData : .noData)
+        }
+    }
 }
