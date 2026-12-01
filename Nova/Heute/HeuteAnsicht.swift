@@ -28,6 +28,7 @@ struct HeuteAnsicht: View {
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
+            .wischWechsel(links: .projekte)
             .defaultScrollAnchor(Zeit.demo && ProcessInfo.processInfo.arguments.contains("-Unten") ? .bottom : .top)
             .refreshable { await stand.aktualisiere() }
             .background { Himmel(lage: stand.start.wetter?.lage) }
@@ -222,6 +223,8 @@ enum Kalenderfarbe {
 
 /// Der Tag als Stundenleiste: Termine als Blöcke, „Jetzt“ als leuchtender Strich. Scrollt von selbst zur aktuellen Stunde.
 struct Zeitleiste: View {
+    /// Solange die Zeitleiste waagerecht gezogen wird, wechselt Wischen nicht den Bereich.
+    nonisolated(unsafe) static var wirdGezogen = false
     let termine: [Termin]
     private let breite: CGFloat = 64
     private let von = 6, bis = 24
@@ -269,6 +272,10 @@ struct Zeitleiste: View {
             .scrollTargetLayout()
         }
         .scrollIndicators(.hidden)
+        .onScrollPhaseChange { _, phase in
+            if phase != .idle { Zeitleiste.wirdGezogen = true }
+            else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { Zeitleiste.wirdGezogen = false } }
+        }
         .defaultScrollAnchor(UnitPoint(x: max(0, min(1, (x(Zeit.jetzt()) - breite) / (CGFloat(bis - von) * breite - 300))), y: 0))
     }
 }

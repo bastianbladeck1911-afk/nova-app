@@ -23,6 +23,7 @@ struct ProjekteAnsicht: View {
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 30)
             }
             .scrollIndicators(.hidden)
+            .wischWechsel(rechts: .heute)
             .refreshable { await stand.aktualisiere() }
             .background { Himmel(lage: stand.start.wetter?.lage, gedimmt: true) }
             .navigationTitle("Projekte")

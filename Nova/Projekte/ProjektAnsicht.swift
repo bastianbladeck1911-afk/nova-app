@@ -33,7 +33,7 @@ struct ProjektAnsicht: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(maxHeight: .infinity)
         }
-        .background { Himmel(lage: nil, gedimmt: true) }
+        .background { ProjektGrund() }
         .navigationTitle(projekt.name)
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.selection, trigger: reiter)
@@ -88,7 +88,7 @@ struct ChatAnsicht: View {
                             .padding(.top, 40)
                     }
                     ForEach(Array(alle.enumerated()), id: \.offset) { i, e in
-                        Blase(eintrag: e, zeigeZeit: zeigeZeit(i))
+                        Blase(eintrag: e, zeigeZeit: zeigeZeit(i), zeigeName: i == 0 || alle[i - 1].wer != e.wer || zeigeZeit(i))
                             .id(i)
                     }
                     if antwortet && (alle.last?.wer != "nova" || alle.last?.text.isEmpty == true) {
@@ -161,6 +161,7 @@ struct ChatAnsicht: View {
 struct Blase: View {
     let eintrag: Eintrag
     var zeigeZeit = false
+    var zeigeName = true
     private var meine: Bool { eintrag.wer == "du" }
     /// „[per Uhr] …“ als Symbol statt Text
     private var quelle: (symbol: String, text: String, name: String)? {
@@ -188,19 +189,21 @@ struct Blase: View {
                         Text(quelle?.text ?? eintrag.text)
                             .font(.body)
                             .padding(.horizontal, 14).padding(.vertical, 9)
-                            .background(RoundedRectangle(cornerRadius: 19, style: .continuous).fill(Color.blue.gradient))
+                            .foregroundStyle(.white)
+                            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(red: 0.04, green: 0.47, blue: 1)))
                             .textSelection(.enabled)
                     }
                 }
             } else if eintrag.text.isEmpty {
                 DenktPunkte()
             } else {
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "sparkle").font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
-                        .frame(width: 22, height: 22).background(Circle().fill(.white.opacity(0.12))).padding(.top, 1)
+                VStack(alignment: .leading, spacing: 6) {
+                    if zeigeName {
+                        Label("Nova", systemImage: "sparkle").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.55))
+                    }
                     AntwortText(text: eintrag.text)
-                    Spacer(minLength: 12)
                 }
+                .padding(.trailing, 24)
             }
         }
     }
@@ -226,21 +229,21 @@ struct AntwortText: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(bloecke.enumerated()), id: \.offset) { _, b in
                 switch b {
-                case .absatz(let t): Text(markdown(t)).font(.body).lineSpacing(3)
+                case .absatz(let t): Text(markdown(t)).font(.system(size: 17)).lineSpacing(4)
                 case .titel(let t): Text(markdown(t)).font(.headline).padding(.top, 4)
                 case .punkt(let t):
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Circle().fill(.white.opacity(0.7)).frame(width: 5, height: 5).offset(y: -3)
-                        Text(markdown(t)).font(.body).lineSpacing(3)
+                        Text(markdown(t)).font(.system(size: 17)).lineSpacing(4)
                     }
                     .padding(.leading, 2)
                 }
             }
         }
-        .foregroundStyle(.white.opacity(0.95))
+        .foregroundStyle(Color(white: 0.93))
         .textSelection(.enabled)
         .tint(Color(red: 0.55, green: 0.78, blue: 1))
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -255,6 +258,18 @@ func markdown(_ s: String) -> AttributedString {
         if let u = lauf.link, u.scheme?.lowercased() != "https" { a[lauf.range].link = nil }
     }
     return a
+}
+
+/// Dunkler, ruhiger Grund für Projekte: Text bleibt gut lesbar; oben ein Hauch vom Himmel.
+struct ProjektGrund: View {
+    var body: some View {
+        ZStack {
+            Color(red: 0.055, green: 0.06, blue: 0.08)
+            RadialGradient(colors: [Color(red: 0.25, green: 0.33, blue: 0.55).opacity(0.45), .clear],
+                           center: .init(x: 0.5, y: -0.15), startRadius: 20, endRadius: 520)
+        }
+        .ignoresSafeArea()
+    }
 }
 
 struct DenktPunkte: View {

@@ -3,6 +3,32 @@ import SwiftUI
 
 enum Bereich: String { case heute, projekte, frag }
 
+/// Wechsel zwischen Heute und Projekte per Wischen (die Tab-Leiste selbst kann nicht wischen).
+struct BereichWechsel: EnvironmentKey { static let defaultValue: (Bereich) -> Void = { _ in } }
+extension EnvironmentValues {
+    var wechsleBereich: (Bereich) -> Void {
+        get { self[BereichWechsel.self] }
+        set { self[BereichWechsel.self] = newValue }
+    }
+}
+
+/// Waagerechtes Wischen, das nicht mit dem Scrollen der Zeitleiste kollidiert.
+struct WischWechsel: ViewModifier {
+    let nachLinks: Bereich?, nachRechts: Bereich?
+    @Environment(\.wechsleBereich) private var wechsle
+    func body(content: Content) -> some View {
+        content.simultaneousGesture(
+            DragGesture(minimumDistance: 30, coordinateSpace: .global).onEnded { v in
+                let dx = v.translation.width, dy = v.translation.height
+                guard abs(dx) > 90, abs(dx) > abs(dy) * 1.8, !Zeitleiste.wirdGezogen, v.startLocation.x > 24 else { return }
+                if dx < 0, let z = nachLinks { wechsle(z) } else if dx > 0, let z = nachRechts { wechsle(z) }
+            })
+    }
+}
+extension View {
+    func wischWechsel(links: Bereich? = nil, rechts: Bereich? = nil) -> some View { modifier(WischWechsel(nachLinks: links, nachRechts: rechts)) }
+}
+
 struct Hauptansicht: View {
     @Environment(NovaStand.self) private var stand
     @Environment(\.scenePhase) private var phase
@@ -15,6 +41,7 @@ struct Hauptansicht: View {
             Tab("Frag Nova", systemImage: "sparkle.magnifyingglass", value: .frag, role: .search) { FragAnsicht() }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        .environment(\.wechsleBereich) { z in withAnimation(.smooth) { bereich = z } }
         .tint(.white)
         .preferredColorScheme(.dark)
         .sensoryFeedback(.selection, trigger: bereich)
