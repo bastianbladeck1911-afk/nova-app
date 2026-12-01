@@ -92,6 +92,8 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
                 await self.antworte(["art": "bearbeitet", "ok": ok, "text": text])
                 await self.melde()
             }
+        case "melde":                                   // Seite wurde neu geladen: Termine, Erinnerungen, Ort frisch schicken
+            Task { await self.melde() }
         case "einstellungen":
             DispatchQueue.main.async {
                 if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
@@ -215,9 +217,11 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
             guard HKHealthStore.isHealthDataAvailable() else { return "nicht da" }
             guard faehig("com.apple.developer.healthkit") else { return "fehlt" }
             let s = try? await gesundheit.statusForAuthorizationRequest(toShare: [], read: gesundheitsTypen)
-            return s == .unnecessary ? "gefragt" : "offen"
+            guard s == .unnecessary else { return "offen" }
+            return UserDefaults.standard.bool(forKey: "nova.healthGelesen") ? "ja" : "gefragt"   // iOS verrät Leserechte nicht: ein gelungener Test zählt
         case "home":
             guard faehig("com.apple.developer.homekit") else { return "fehlt" }
+            if haus == nil && UserDefaults.standard.bool(forKey: "nova.homeGefragt") { await hausStart() }   // schon einmal gefragt: still neu verbinden
             guard let h = haus else { return "offen" }
             return h.authorizationStatus.contains(.authorized) ? "ja" : h.authorizationStatus.contains(.determined) ? "nein" : "offen"
         case "faceid":
@@ -302,6 +306,7 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
         case "gesundheit":
             if HKHealthStore.isHealthDataAvailable() && faehig("com.apple.developer.healthkit") {
                 try? await gesundheit.requestAuthorization(toShare: [], read: gesundheitsTypen)
+                _ = await teste("gesundheit")                  // gleich einmal lesen: so weiß die App, ob es erlaubt ist
             }
         case "home": await hausStart()
         case "faceid": _ = await faceID()
@@ -384,7 +389,7 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
             DispatchQueue.main.async {
                 var fertig = false
                 self.hausWarten = { if !fertig { fertig = true; c.resume() } }
-                if self.haus == nil { let h = HMHomeManager(); h.delegate = self; self.haus = h } else { self.hausWarten?() }
+                if self.haus == nil { let h = HMHomeManager(); h.delegate = self; self.haus = h; UserDefaults.standard.set(true, forKey: "nova.homeGefragt") } else { self.hausWarten?() }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 30) { if !fertig { fertig = true; self.hausWarten = nil; c.resume() } }
             }
         }
@@ -502,6 +507,7 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
                     c.resume(returning: s?.sumQuantity()?.doubleValue(for: .count()))
                 })
             }
+            UserDefaults.standard.set(n != nil, forKey: "nova.healthGelesen")
             if let n { return (true, "Health: heute \(Int(n)) Schritte.") }
             return (false, "Health liefert nichts (nicht erlaubt oder keine Daten).")
         case "home":
