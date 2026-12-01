@@ -25,7 +25,7 @@ struct ProjekteAnsicht: View {
             .scrollIndicators(.hidden)
             .wischWechsel(rechts: .heute)
             .refreshable { await stand.aktualisiere() }
-            .background { Himmel(lage: stand.start.wetter?.lage, gedimmt: true) }
+            .background { ProjektGrund() }
             .navigationTitle("Projekte")
             .navigationDestination(for: Projekt.self) { ProjektAnsicht(projekt: $0) }
             .toolbar {
@@ -75,7 +75,7 @@ struct ProjektKarte: View {
                 }
             }
             if let l = projekt.letzte, !l.isEmpty {
-                Text(l).font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
+                Text(ohneFormatierung(l)).font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
             } else if let b = projekt.beschreibung, !b.isEmpty {
                 Text(b).font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
             }

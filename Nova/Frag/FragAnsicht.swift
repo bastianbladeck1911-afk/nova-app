@@ -35,7 +35,7 @@ struct FragAnsicht: View {
                 .scrollDismissesKeyboard(.interactively)
                 .onChange(of: fragen.last?.antwort) { if let l = fragen.last { leser.scrollTo(l.id, anchor: .bottom) } }
             }
-            .background { Himmel(lage: nil, gedimmt: true) }
+            .background { ProjektGrund() }
             .navigationTitle("Frag Nova")
             .searchable(text: $suche, prompt: bild == nil ? "Frag Nova …" : "Frag etwas zum Foto …")
             .onSubmit(of: .search) { Task { await frage() } }

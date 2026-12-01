@@ -148,8 +148,11 @@ struct ChatAnsicht: View {
             .accessibilityLabel("Senden")
             .animation(.smooth(duration: 0.2), value: leer)
         }
-        .glassEffect(.regular, in: .rect(cornerRadius: 21))
+        .glassEffect(.regular.tint(Color(red: 0.055, green: 0.06, blue: 0.08).opacity(0.6)), in: .rect(cornerRadius: 21))
         .padding(.horizontal, 14).padding(.bottom, 8).padding(.top, 4)
+        // Text, der darunter durchläuft, blendet sanft aus statt mit dem Eingabefeld zu überlappen
+        .background(LinearGradient(colors: [Color(red: 0.055, green: 0.06, blue: 0.08).opacity(0), Color(red: 0.055, green: 0.06, blue: 0.08)],
+                                   startPoint: .top, endPoint: .center).padding(.top, -28).ignoresSafeArea(edges: .bottom))
     }
 
     private func sende() async {
@@ -274,6 +277,13 @@ struct AntwortText: View {
 
 /// Antworttext mit einfacher Formatierung. Links bleiben nur antippbar, wenn sie normale https-Adressen sind
 /// (Antworten können Inhalte aus dem Netz enthalten – keine tel:, sms:, shortcuts: oder App-Links).
+/// Für Vorschauen: Formatierungszeichen weg (** __ ` # - am Zeilenanfang).
+func ohneFormatierung(_ s: String) -> String {
+    var t = s.replacingOccurrences(of: #"(\*\*|__|`)"#, with: "", options: .regularExpression)
+    t = t.replacingOccurrences(of: #"(?m)^\s*(#+|[-*•])\s+"#, with: "", options: .regularExpression)
+    return t.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+}
+
 func markdown(_ s: String) -> AttributedString {
     var a = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
     for lauf in a.runs {
