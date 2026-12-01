@@ -92,6 +92,9 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
                 await self.antworte(["art": "bearbeitet", "ok": ok, "text": text])
                 await self.melde()
             }
+        case "diktat":                                  // Frag Nova per Sprache
+            if (d["aktion"] as? String) == "start" { Task { await self.diktatStart() } }
+            else { DispatchQueue.main.async { self.diktatStopp() } }
         case "melde":                                   // Seite wurde neu geladen: Termine, Erinnerungen, Ort frisch schicken
             Task { await self.melde() }
         case "einstellungen":
@@ -713,6 +716,66 @@ final class Zugriff: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate
         if let p = try? await ortsnamen.reverseGeocodeLocation(o, preferredLocale: Locale(identifier: "de_DE")).first,
            let name = p.locality ?? p.subAdministrativeArea { d["name"] = name }
         return d
+    }
+
+    // MARK: Diktat (Spracherkennung auf dem iPhone, wenn möglich ohne Internet)
+    private var diktatMotor: AVAudioEngine?
+    private var diktatAnfrage: SFSpeechAudioBufferRecognitionRequest?
+    private var diktatAufgabe: SFSpeechRecognitionTask?
+
+    private func diktatMelde(_ d: [String: Any]) {
+        guard let roh = try? JSONSerialization.data(withJSONObject: d), let text = String(data: roh, encoding: .utf8) else { return }
+        Task { @MainActor in
+            guard self.istNova() else { return }
+            _ = self.web?.evaluateJavaScript("window.novaDiktat && window.novaDiktat(\(text))", completionHandler: nil)
+        }
+    }
+
+    private func diktatStart() async {
+        if SFSpeechRecognizer.authorizationStatus() == .notDetermined { await frage("sprache") }
+        if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined { await frage("mikrofon") }
+        guard SFSpeechRecognizer.authorizationStatus() == .authorized, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
+            diktatMelde(["fehler": "Bitte Mikrofon und Spracherkennung erlauben (Einstellungen › Zugriff)."]); return
+        }
+        await MainActor.run {
+            self.diktatStopp()
+            guard let erkenner = SFSpeechRecognizer(locale: Locale(identifier: "de-DE")), erkenner.isAvailable else {
+                self.diktatMelde(["fehler": "Spracherkennung ist gerade nicht verfügbar."]); return
+            }
+            do {
+                let sitzung = AVAudioSession.sharedInstance()
+                try sitzung.setCategory(.record, mode: .measurement, options: .duckOthers)
+                try sitzung.setActive(true, options: .notifyOthersOnDeactivation)
+                let anfrage = SFSpeechAudioBufferRecognitionRequest()
+                anfrage.shouldReportPartialResults = true
+                if erkenner.supportsOnDeviceRecognition { anfrage.requiresOnDeviceRecognition = true }
+                let motor = AVAudioEngine()
+                let eingang = motor.inputNode
+                eingang.installTap(onBus: 0, bufferSize: 1024, format: eingang.outputFormat(forBus: 0)) { puffer, _ in anfrage.append(puffer) }
+                motor.prepare()
+                try motor.start()
+                self.diktatMotor = motor; self.diktatAnfrage = anfrage
+                self.diktatAufgabe = erkenner.recognitionTask(with: anfrage) { [weak self] ergebnis, fehler in
+                    guard let self else { return }
+                    if let e = ergebnis {
+                        self.diktatMelde(["text": e.bestTranscription.formattedString, "fertig": e.isFinal])
+                        if e.isFinal { DispatchQueue.main.async { self.diktatStopp() } }
+                    } else if fehler != nil, self.diktatMotor != nil {
+                        self.diktatMelde(["fertig": true]); DispatchQueue.main.async { self.diktatStopp() }
+                    }
+                }
+            } catch {
+                self.diktatStopp(); self.diktatMelde(["fehler": "Das Mikrofon ließ sich nicht starten."])
+            }
+        }
+    }
+
+    private func diktatStopp() {
+        guard diktatMotor != nil || diktatAufgabe != nil else { return }
+        diktatMotor?.stop(); diktatMotor?.inputNode.removeTap(onBus: 0); diktatMotor = nil
+        diktatAnfrage?.endAudio(); diktatAnfrage = nil
+        diktatAufgabe?.cancel(); diktatAufgabe = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     /// Schickt Erlaubnisse und Daten an die Seite. Die Seite leitet sie an den Nova-Server weiter.
