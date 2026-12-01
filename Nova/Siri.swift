@@ -7,6 +7,8 @@ struct FragNova: AppIntent {
     static var title: LocalizedStringResource = "Frag Nova"
     static var description = IntentDescription("Stellt Nova eine Frage und liest die Antwort vor.")
     static var openAppWhenRun = false
+    // Gesperrtes iPhone: erst entsperren (Face ID), damit niemand Fremdes Nova über Siri ausfragen kann
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(title: "Frage", requestValueDialog: IntentDialog("Was möchtest du wissen?"))
     var frage: String
