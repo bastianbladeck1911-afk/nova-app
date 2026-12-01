@@ -33,7 +33,7 @@ struct AktivitaetAnsicht: View {
                         .frame(maxWidth: .infinity).padding(.top, 80).padding(.horizontal, 24)
                     }
                     if !warten.isEmpty { kopf("Wartet auf dich"); ForEach(warten) { WartetKarte(auftrag: $0, oeffne: oeffne) } }
-                    if !laufen.isEmpty { kopf("Läuft"); ForEach(laufen) { LaeuftKarte(auftrag: $0).onTapGesture { oeffne($0.pid) } } }
+                    if !laufen.isEmpty { kopf("Läuft"); ForEach(laufen) { a in LaeuftKarte(auftrag: a).onTapGesture { oeffne(a.pid) } } }
                     if !fertig.isEmpty { kopf("Fertig"); ForEach(fertig) { a in FertigKarte(auftrag: a).onTapGesture { oeffne(a.pid) } } }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 30)
