@@ -29,6 +29,7 @@ final class Rufer: NSObject, UNUserNotificationCenterDelegate, PKPushRegistryDel
     private var aufgabe: SFSpeechRecognitionTask?
     private var gehoert = ""
     private var stille: Timer?
+    private var abgeschickt = false
 
     static var marken: [String: String] {
         var d: [String: String] = [:]
@@ -116,7 +117,9 @@ final class Rufer: NSObject, UNUserNotificationCenterDelegate, PKPushRegistryDel
     func providerDidReset(_ p: CXProvider) { beende() }
 
     func provider(_ p: CXProvider, perform a: CXAnswerCallAction) {
-        try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .defaultToSpeaker])
+        // wie ein Telefonat: Hörmuschel am Ohr (oder AirPods), nicht Lautsprecher
+        try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
+        try? AVAudioSession.sharedInstance().overrideOutputAudioPort(.none)
         a.fulfill()
     }
 
@@ -134,9 +137,15 @@ final class Rufer: NSObject, UNUserNotificationCenterDelegate, PKPushRegistryDel
     private func sprich(_ t: String, dann: @escaping () -> Void) {
         nachDemSprechen = dann
         let u = AVSpeechUtterance(string: t)
-        u.voice = AVSpeechSynthesisVoice(language: "de-DE")
+        u.voice = Self.besteStimme
         u.rate = AVSpeechUtteranceDefaultSpeechRate * 1.02
         stimme.speak(u)
+    }
+
+    /// Die natürlichste installierte deutsche Stimme (Premium vor Erweitert vor Standard).
+    static var besteStimme: AVSpeechSynthesisVoice? {
+        let deutsch = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("de") }
+        return deutsch.max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "de-DE")
     }
 
     func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {
@@ -155,10 +164,11 @@ final class Rufer: NSObject, UNUserNotificationCenterDelegate, PKPushRegistryDel
         let ein = m.inputNode
         ein.installTap(onBus: 0, bufferSize: 1024, format: ein.outputFormat(forBus: 0)) { b, _ in anf.append(b) }
         do { m.prepare(); try m.start() } catch { legeAuf(); return }
-        motor = m; anfrage = anf; gehoert = ""
+        motor = m; anfrage = anf; gehoert = ""; abgeschickt = false
         aufgabe = erkenner.recognitionTask(with: anf) { [weak self] e, _ in
             guard let self, let e else { return }
             DispatchQueue.main.async {
+                guard !self.abgeschickt, self.motor != nil else { return }      // nach dem Absenden nichts mehr annehmen
                 self.gehoert = e.bestTranscription.formattedString
                 self.stille?.invalidate()
                 self.stille = Timer.scheduledTimer(withTimeInterval: 1.6, repeats: false) { [weak self] _ in self?.fertigGehoert() }
@@ -168,6 +178,8 @@ final class Rufer: NSObject, UNUserNotificationCenterDelegate, PKPushRegistryDel
     }
 
     private func fertigGehoert() {
+        guard !abgeschickt else { return }
+        abgeschickt = true
         stille?.invalidate()
         let t = gehoert.trimmingCharacters(in: .whitespacesAndNewlines)
         stoppeHoeren()
