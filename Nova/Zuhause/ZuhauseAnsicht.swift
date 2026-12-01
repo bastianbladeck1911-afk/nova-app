@@ -18,10 +18,8 @@ struct ZuhauseAnsicht: View {
                     if let f = haus.fehler, haus.daten == nil {
                         ContentUnavailableView("Zuhause nicht erreichbar", systemImage: "house.slash", description: Text(f)).padding(.top, 60)
                     } else if let d = haus.daten {
-                        ueberblick(d).padding(.top, 2)
                         if let t = d.tuer { HaustuerKarte(tuer: t, haus: haus, einrichten: { tuerEinrichten = true }).padding(.top, 4) }
-                        let allgemein = d.szenen.filter { $0.raum.isEmpty }
-                        if !allgemein.isEmpty { szenenLeiste(allgemein).padding(.top, 2) }
+                        schnell(d).padding(.top, 2)
                         ForEach(d.raeume) { r in raum(r, szenen: d.szenen.filter { $0.raum == r.name }) }
                     } else {
                         ProgressView().tint(.white).frame(maxWidth: .infinity).padding(.top, 80)
@@ -33,6 +31,16 @@ struct ZuhauseAnsicht: View {
             .wischWechsel(links: .projekte, rechts: .heute)
             .background { ProjektGrund() }
             .navigationTitle("Zuhause")
+            .toolbar {
+                if let t = haus.daten?.temperatur {             // Raumtemperatur oben rechts, wie eine Wetteranzeige
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Label(t.replacingOccurrences(of: " °C", with: "°"), systemImage: "thermometer.medium")
+                            .labelStyle(.titleAndIcon).font(.subheadline.weight(.semibold)).symbolRenderingMode(.multicolor)
+                            .contentTransition(.numericText()).padding(.horizontal, 6)
+                            .accessibilityLabel("Schlafzimmer \(t)")
+                    }
+                }
+            }
             .refreshable { await haus.lade() }
             .sheet(item: $detail) { g in GeraetBlatt(geraetID: g.id) }
             .sensoryFeedback(.impact(weight: .light), trigger: getippt)
@@ -91,41 +99,24 @@ struct ZuhauseAnsicht: View {
         }
     }
 
-    /// Zählt, was als Kachel leuchtet: einzelne Lampen, eigene Gruppen und Raumlampen ohne Einzellampen (Küche, Essen).
-    static func lichterAn(_ d: HausDaten) -> Int {
-        var n = 0
-        for r in d.raeume {
-            let nurRaumlicht: Bool = !r.geraete.contains { $0.art == "light" && !$0.istRaumlicht }
-            for g in r.geraete where g.art == "light" && g.an && r.name != "Weitere Geräte" {
-                if g.istRaumlicht { if nurRaumlicht { n += 1 } } else { n += 1 }
-            }
-        }
-        return n
-    }
-
-    /// Auf einen Blick wie in Apple Home: wie viele Lichter an sind (tippen = alles aus), Temperaturen.
-    private func ueberblick(_ d: HausDaten) -> some View {
-        let anzahl: Int = Self.lichterAn(d)
-        let wohnung = d.raeume.first { $0.name == "Weitere Geräte" }?.geraete.first { $0.art == "light" && $0.gruppe }
-        return ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                if let w = wohnung, anzahl > 0 {
-                    Button { getippt += 1; haus.schalte(w, aktion: "aus") } label: {
-                        Label(anzahl == 1 ? "1 Licht an · alles aus" : "\(anzahl) Lichter an · alles aus", systemImage: "lightbulb.fill")
-                    }
+    /// Unter der Haustür: Alle an, Alle aus und die zuletzt benutzte Hue-Szene.
+    private func schnell(_ d: HausDaten) -> some View {
+        HStack(spacing: 8) {
+            if let w = d.wohnung, w.schaltbar {
+                Button { getippt += 1; haus.schalte(w, aktion: "an") } label: { Label("Alle an", systemImage: "lightbulb.fill") }
                     .buttonStyle(UeberblickChip(farbe: .yellow))
-                } else {
-                    Label("Alle Lichter aus", systemImage: "lightbulb.slash").modifier(UeberblickChipText(farbe: .white))
-                }
-                ForEach(d.raeume.filter { $0.temperatur != nil }) { r in
-                    Label("\(r.name) \(r.temperatur ?? "")", systemImage: "thermometer.medium").modifier(UeberblickChipText(farbe: .orange))
-                }
+                Button { getippt += 1; haus.schalte(w, aktion: "aus") } label: { Label("Alle aus", systemImage: "lightbulb.slash") }
+                    .buttonStyle(UeberblickChip(farbe: .white))
             }
-            .padding(.vertical, 1)
+            if let s = d.letzte_szene {
+                Button { getippt += 1; haus.szene(s) } label: {
+                    Label(s.raum == "Wohnung" ? s.name : "\(s.name) · \(s.raum)", systemImage: "sparkles").lineLimit(1)
+                }
+                .buttonStyle(UeberblickChip(farbe: .yellow))
+                .accessibilityHint("Zuletzt benutzte Szene")
+            }
+            Spacer(minLength: 0)
         }
-        .scrollIndicators(.hidden)
-        .contentTransition(.numericText())
-        .animation(.smooth, value: anzahl)
     }
 
     private func szenenLeiste(_ s: [HausSzene]) -> some View {

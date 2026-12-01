@@ -65,9 +65,14 @@ struct LichtDaten: Codable, Hashable {
     }
 }
 struct HausRaum: Codable, Identifiable, Hashable { var name: String; var temperatur: String?; var geraete: [HausGeraet]; var id: String { name } }
-struct HausSzene: Codable, Identifiable, Hashable { var id: String; var name: String; var raum: String }
+struct HausSzene: Codable, Identifiable, Hashable { var id: String; var name: String; var raum: String; var zuletzt: String? }
 struct HausTuer: Codable, Hashable { var name: String; var zuletzt: String?; var batterie: String?; var oeffnen: Bool; var id: String?; var eingerichtet: Bool }
-struct HausDaten: Codable { var raeume: [HausRaum]; var szenen: [HausSzene]; var tuer: HausTuer? }
+struct HausDaten: Codable {
+    var raeume: [HausRaum]; var szenen: [HausSzene]; var tuer: HausTuer?; var letzte_szene: HausSzene?
+    /// Gruppe „Wohnung“ (alle Lampen) für Alle an / Alle aus
+    var wohnung: HausGeraet? { raeume.first { $0.name == "Weitere Geräte" }?.geraete.first { $0.art == "light" && $0.gruppe } }
+    var temperatur: String? { raeume.compactMap(\.temperatur).first }
+}
 
 @MainActor
 final class Haus: ObservableObject {
