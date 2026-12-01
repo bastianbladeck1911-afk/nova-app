@@ -50,6 +50,7 @@ jobs:
           # Fähigkeiten (Health, Home, Siri, NFC) als vorläufige Signatur ins Archiv, damit der Export sie übernimmt
           app="$(ls -d "$RUNNER_TEMP/Nova.xcarchive/Products/Applications/"*.app)"
           ls "$app"/Watch 2>/dev/null || echo "Hinweis: keine Uhr-App eingebettet"
+          ls "$app"/PlugIns 2>/dev/null || echo "Hinweis: keine Widget-Erweiterung eingebettet"
           for erw in "$app"/PlugIns/*.appex; do [ -d "$erw" ] && codesign --force --sign - --timestamp=none "$erw"; done   # Widgets (Dynamic Island)
           for uhr in "$app"/Watch/*.app; do [ -d "$uhr" ] && codesign --force --sign - --timestamp=none "$uhr"; done   # Uhr-App zuerst
           codesign --force --sign - --entitlements Nova/Nova.entitlements --timestamp=none "$app"
