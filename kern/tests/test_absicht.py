@@ -35,6 +35,10 @@ SAETZE = [
     ("um halb sechs Training", "termin"),
     ("übermorgen Wasserfilter bestellen", "erinnerung"),
     ("Schlafen aus", "licht"),
+    ("Esszimmerlicht aus", "licht"),
+    ("Esszimmer Licht aus", "licht"),
+    ("Mach die Küchenlampe an", "licht"),
+    ("Wohnzimmerlicht auf 30 Prozent", "licht"),
 ]
 
 

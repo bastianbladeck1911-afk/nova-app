@@ -7,6 +7,7 @@ struct Hauptansicht: View {
     @State private var ohr = Zuhoerer()
     @State private var lage = Wandlage()
     @State private var kurz: String? = nil             // Kurzbestätigung über der Leiste
+    @State private var entwurf = ""                    // Text im Chatfeld
     @Environment(\.colorScheme) private var schema
     @Environment(\.accessibilityReduceMotion) private var ruhig
     @Environment(\.scenePhase) private var phase
@@ -22,7 +23,7 @@ struct Hauptansicht: View {
                         switch wahl {
                         case .heute: HeuteAnsicht(welt: welt, lage: lage, minuten: minuten, datum: zeit.date) { wahl = $0 }
                         case .zuhause: ZuhauseAnsicht(welt: welt, lage: lage)
-                        case .chat: ChatAnsicht(welt: welt, lage: lage)
+                        case .chat: ChatAnsicht(welt: welt, lage: lage, text: $entwurf)
                         case .auftraege: AuftraegeAnsicht(welt: welt, lage: lage)
                         }
                     }
@@ -59,7 +60,9 @@ struct Hauptansicht: View {
                 }
 
                 Leiste(wahl: $wahl, punktBeiAuftraegen: welt.wartetAufDich, hoert: ohr.hoert || Startwerte.zuhoeren != nil,
-                       pegel: Startwerte.zuhoeren != nil ? 0.5 : ohr.pegel, sprechen: sprich, abbrechen: { ohr.beende(senden: false) })
+                       pegel: Startwerte.zuhoeren != nil ? 0.5 : ohr.pegel, sprechen: sprich, abbrechen: { ohr.beende(senden: false) },
+                       imChat: wahl == .chat, kannSenden: !entwurf.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                       senden: { NotificationCenter.default.post(name: .novaSenden, object: nil) })
                     .frame(maxWidth: 608)
                     .padding(.horizontal, 18)
                     .padding(.top, 12)
@@ -124,6 +127,7 @@ struct Hauptansicht: View {
 
 extension Notification.Name {
     static let novaSprechen = Notification.Name("nova.sprechen")
+    static let novaSenden = Notification.Name("nova.senden")
 }
 
 /// Startwerte für Bildproben: `-ansicht zuhause -uhrzeit 09:10 -still 1 -beispiel 1 -zuhoeren "Licht im Wohnen aus"`

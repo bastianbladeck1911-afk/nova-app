@@ -151,7 +151,7 @@ struct WartungAnsicht: View {
 struct ChatAnsicht: View {
     var welt: Welt
     let lage: Wandlage
-    @State private var text = ""
+    @Binding var text: String                 // liegt in der Hauptansicht, damit die runde Taste senden kann
     @FocusState private var schreibt: Bool
 
     var body: some View {
@@ -192,21 +192,16 @@ struct ChatAnsicht: View {
                     .submitLabel(.send)
                     .onSubmit(sende)
                     .tint(Farbe.akzent)
-                if !text.trimmingCharacters(in: .whitespaces).isEmpty {
-                    Button(action: sende) {
-                        Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
-                            .frame(width: 40, height: 40).background(Circle().fill(Farbe.akzent))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Senden")
-                }
             }
-            .padding(.leading, 20).padding(.trailing, 6)
+            .padding(.horizontal, 20).padding(.vertical, 6)
             .frame(minHeight: 52)
             .nische(radius: 26)
             .frame(maxWidth: 608)
             .padding(.horizontal, 18)
             .padding(.top, 6)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .novaSenden)) { _ in
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { schreibt = true } else { sende() }
         }
     }
 

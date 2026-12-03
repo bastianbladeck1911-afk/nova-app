@@ -212,8 +212,31 @@ def lies_zeit(text: str, jetzt: datetime) -> tuple[datetime | None, datetime | N
     return wann, ende, re.sub(r"\s+", " ", rest).strip(" ,.:;-"), genau
 
 
+# So sagt man zu den Räumen auch
+RAUMWORT = {"esszimmer": "essen", "essbereich": "essen", "esstisch": "essen", "wohnzimmer": "wohnen", "schlafzimmer": "schlafen", "küchen": "küche"}
+
+
+def _raeume_trennen(t: str, lampen: list[str]) -> str:
+    """„Esszimmerlicht“ → „essen licht“: Raum und Lampenwort trennen, Alltagsnamen auf den Raumnamen bringen."""
+    namen = {n.lower() for n in lampen}
+
+    def trenne(m):
+        vorn = m.group(1)
+        for kandidat in (vorn, vorn.rstrip("-"), vorn.rstrip("-s")):
+            ziel = RAUMWORT.get(kandidat, kandidat)
+            if ziel in namen:
+                return f"{ziel} {m.group(2)}"
+        return m.group(0)
+
+    t = re.sub(r"\b([\wäöüß-]{3,}?)(licht|lichter|lampe|lampen|beleuchtung)\b", trenne, t)
+    for wort, ziel in RAUMWORT.items():
+        if ziel in namen:
+            t = re.sub(rf"\b{wort}\b", ziel, t)
+    return t
+
+
 def _licht(text: str, lampen: list[str]) -> Absicht | None:
-    t = text.lower().strip(" .!")
+    t = _raeume_trennen(text.lower().strip(" .!"), lampen)
     ziel = next((n for n in sorted(lampen, key=len, reverse=True) if re.search(rf"\b{re.escape(n.lower())}\b", t)), None)
     hat_licht = bool(LICHTWORT.search(t))
     if not hat_licht and ziel is None and not re.fullmatch(r"(mach |bitte )*(alles|alle) (aus|an)( bitte)?", t):
