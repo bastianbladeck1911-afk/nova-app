@@ -2,7 +2,7 @@ import sys, unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from kern import AntwortAbgelehnt, fragen_id, lies_auftraege, pruefe_antwort  # noqa: E402
+from kern import AntwortAbgelehnt, fragen_id, zonen, lies_auftraege, pruefe_antwort  # noqa: E402
 
 AID = "0123456789"
 FRAGE = "Drei Angebote gefunden. Darf es bis 600 € kosten?"
@@ -63,6 +63,22 @@ class AntwortTest(unittest.TestCase):
         erledigt = {fragen_id(AID, FRAGE)}
         with self.assertRaises(AntwortAbgelehnt):
             pruefe_antwort(antwort(), OFFEN, erledigt)
+
+
+class Lichtgruppen(unittest.TestCase):
+    MITGLIEDER = {
+        "light.essen": ["light.essen_o", "light.essen_u"],                 # Raumgruppe, ihre Lampen stehen sonst nirgends
+        "light.wohnung": ["light.decke", "light.essen", "light.sofa_l"],   # Zone über alles
+        "gruppe.sofa": ["light.sofa_l", "light.sofa_r"],
+        "light.flur": ["light.flur_1", "light.decke"],                     # überschneidet sich mit einer Einzellampe
+    }
+
+    def test_zone_entfaellt_raumgruppe_bleibt(self):
+        kacheln = ["light.decke", "light.essen", "gruppe.sofa", "light.wohnung", "light.flur", "media_player.tv"]
+        self.assertEqual(zonen(kacheln, self.MITGLIEDER), {"light.wohnung", "light.flur"})
+
+    def test_ohne_gruppen_entfaellt_nichts(self):
+        self.assertEqual(zonen(["light.a", "light.b"], {}), set())
 
 
 class AuftraegeLesen(unittest.TestCase):

@@ -5,6 +5,8 @@ struct WandTeil: Equatable {
     enum Form: Equatable {
         case nische(tiefe: CGFloat, radius: CGFloat)
         case erhaben(text: String, groesse: CGFloat, laufweite: CGFloat)
+        /// Erhabene Fläche: aus der Wand geprägt wie die große Schrift (z. B. die Leiste)
+        case platte(hoehe: CGFloat, radius: CGFloat)
         case ohne
     }
     var form: Form
@@ -16,7 +18,7 @@ enum Licht: Equatable {
     /// Weiß, schräg unter erhabener Schrift: hier bist du
     case streif(Streiflicht)
     /// Lampenfarbe: diese Lampe ist an (hell 0…1)
-    case lampe(id: String, farbe: SIMD3<Float>, hell: Float, an: Bool, tv: Bool)
+    case lampe(id: String, farbe: SIMD3<Float>, hell: Float, an: Bool, radius: Float)
     /// Blau: Nova arbeitet · Orange: Nova braucht dich. Füllt die Rille bis zum Anteil.
     case balken(id: String, anteil: Float, ruft: Bool, an: Bool)
     /// Weiß in einer Pille: diese Auswahl gilt gerade
@@ -100,6 +102,10 @@ extension View {
     func nische(tiefe: CGFloat = Tiefe.taste, radius: CGFloat, licht: Licht? = nil) -> some View {
         wandTeil(WandTeil(form: .nische(tiefe: tiefe, radius: radius), licht: licht))
     }
+    /// Aus der Wand geprägte Fläche.
+    func platte(hoehe: CGFloat = 0.5, radius: CGFloat) -> some View {
+        wandTeil(WandTeil(form: .platte(hoehe: hoehe, radius: radius)))
+    }
     /// Nur ein Licht an dieser Stelle, ohne die Wand zu formen.
     func wandLicht(_ licht: Licht) -> some View { wandTeil(WandTeil(form: .ohne, licht: licht)) }
 }
@@ -155,6 +161,8 @@ struct WandSzene: Equatable {
 /// Blätterstand: kommt direkt vom Rollbereich zum Zeichner, ohne dass SwiftUI neu aufbaut.
 final class Wandlage {
     var rollen: CGFloat = 0
+    /// Zuletzt wurde auf einer Lampe seitlich gezogen (gedimmt): solange wechselt Wischen nicht den Bereich
+    var gedimmt = Date.distantPast
     var beiAenderung: (() -> Void)?
     func rolle(_ wert: CGFloat) {
         guard wert != rollen else { return }

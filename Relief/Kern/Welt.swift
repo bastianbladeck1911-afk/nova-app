@@ -407,6 +407,7 @@ final class Welt {
                 info = String(format: "%.1f °C", t).replacingOccurrences(of: ".", with: ",")
             }
             guard !lampen.isEmpty else { continue }
+            Welt.kuerze(&lampen)
             neu.append(Raum(name: r.name, info: info, meldet: meldet, halb: lampen.count == 1 && info.isEmpty, lampen: lampen))
         }
         raeume = neu
@@ -423,6 +424,20 @@ final class Welt {
         Live.shared.gleiche(auftraege)
         // Nur Meldungen, die schon vor diesem Abruf da waren: eine ganz neue Rückfrage kennt dieser Stand vielleicht noch nicht
         Meldungen.shared.raeumeAuf(offen: Set(auftraege.filter { $0.zustand == .frage }.map { $0.id }), vor: begonnen)
+    }
+
+    /// Beginnen mehrere Lampen eines Raums mit demselben Wort („Ambientebeleuchtung Sofa“, „Ambientebeleuchtung Wohnwand“),
+    /// genügt auf der Kachel der Rest („Sofa“, „Wohnwand“).
+    static func kuerze(_ lampen: inout [Lampe]) {
+        var erste: [String: Int] = [:]
+        for l in lampen where !l.tv {
+            let teile = l.kurz.split(separator: " ")
+            if teile.count > 1 { erste[String(teile[0]), default: 0] += 1 }
+        }
+        for i in lampen.indices where !lampen[i].tv {
+            let teile = lampen[i].kurz.split(separator: " ")
+            if teile.count > 1, (erste[String(teile[0])] ?? 0) > 1 { lampen[i].kurz = teile.dropFirst().joined(separator: " ") }
+        }
     }
 
     /// „Wohnen Decke“ im Raum Wohnen heißt auf der Kachel nur „Decke“.
@@ -454,9 +469,9 @@ final class Welt {
         raeume = [
             Raum(name: "Wohnen", info: "Bewegung vor 2 Min", meldet: true, lampen: [
                 Lampe(id: "decke", kurz: "Decke", an: true, hell: 70, rgb: f[1].rgb),
-                Lampe(id: "sofa", kurz: "Sofa", an: true, hell: 45, rgb: f[0].rgb, farbig: true),
-                Lampe(id: "wand", kurz: "Wohnwand", an: false, hell: 60, rgb: f[3].rgb, farbig: true),
-                Lampe(id: "tv", kurz: "TV · Wohnzimmer", an: false, hell: 35, rgb: f[5].rgb, tv: true, dimmbar: false),
+                Lampe(id: "sofa", kurz: "Ambientebeleuchtung Sofa", an: true, hell: 45, rgb: f[0].rgb, farbig: true),
+                Lampe(id: "wand", kurz: "Ambientebeleuchtung Wohnwand", an: false, hell: 60, rgb: f[3].rgb, farbig: true),
+                Lampe(id: "tv", kurz: "TV · Wohnzimmer", an: true, hell: 35, rgb: f[5].rgb, tv: true, dimmbar: false),
             ]),
             Raum(name: "Essen", halb: true, lampen: [Lampe(id: "essen", kurz: "Essen", an: true, hell: 85, rgb: f[1].rgb)]),
             Raum(name: "Küche", halb: true, lampen: [Lampe(id: "kueche", kurz: "Küche", an: false, hell: 100, rgb: f[2].rgb)]),
@@ -475,6 +490,7 @@ final class Welt {
             Auftrag(id: "2", pid: "auto", titel: "Winterreifen vergleichen", anteil: 0.75, zustand: .frage,
                     frage: Rueckfrage(id: "beispiel", text: "Drei Angebote gefunden. Darf es bis 600 € kosten?", optionen: ["Ja, bis 600 €", "Lieber günstiger"])),
         ]
+        for r in raeume.indices { Welt.kuerze(&raeume[r].lampen) }
         wetter = "4°. Trocken bis 16 Uhr, danach Regen. Pack fürs Training die Jacke ein."
         verbunden = true
         if UserDefaults.standard.string(forKey: "ansicht") == "chat" {

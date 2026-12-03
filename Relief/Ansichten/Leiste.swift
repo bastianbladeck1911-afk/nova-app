@@ -21,7 +21,8 @@ enum Bereichswahl: String, CaseIterable, Identifiable {
     }
 }
 
-/// Leiste: vier Reiter in einer Mulde, das weiße Licht steht beim gewählten; daneben die Sprechtaste im orangen Licht.
+/// Leiste: aus der Wand geprägt wie die große Uhrzeit. Der gewählte Reiter ist in die Platte gedrückt und steht im weißen Licht;
+/// daneben, ebenfalls erhaben, die Sprechtaste im orangen Licht.
 /// Beim Zuhören bleibt nur „Abbrechen“, die Sprechtaste wird zur Fertig-Taste.
 struct Leiste: View {
     @Binding var wahl: Bereichswahl
@@ -48,7 +49,7 @@ struct Leiste: View {
             .padding(6)
             .frame(maxWidth: .infinity)
             .frame(height: 62)
-            .nische(radius: 31)
+            .platte(radius: 31)
 
             Button(action: sprechen) {
                 Group {
@@ -58,8 +59,10 @@ struct Leiste: View {
                         Image(systemName: "mic").font(.system(size: 23, weight: .semibold)).foregroundStyle(.white)
                     }
                 }
+                .frame(width: 52, height: 52)
+                .nische(radius: 26, licht: .sprechtaste(pegel: pegel, hoert: hoert))
                 .frame(width: 62, height: 62)
-                .nische(radius: 31, licht: .sprechtaste(pegel: pegel, hoert: hoert))
+                .platte(radius: 31)
                 .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -84,7 +87,7 @@ struct Leiste: View {
                     Circle().fill(Farbe.akzent).frame(width: 8, height: 8).offset(x: 13, y: 5)
                 }
             }
-            .background { if wahl == b { Color.clear.wandLicht(.reiter) } }
+            .background { if wahl == b { Color.clear.nische(tiefe: -0.45, radius: 25, licht: .reiter) } }
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
