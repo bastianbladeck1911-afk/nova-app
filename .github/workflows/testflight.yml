@@ -1,36 +1,55 @@
 name: TestFlight
-# Baut die Nova-App auf einem Mac bei GitHub, signiert automatisch mit dem App-Store-Connect-Schlüssel
-# und lädt sie zu TestFlight hoch. Schlüssel und Nova-Adresse kommen nur aus Secrets, nie aus dem Repo.
-# Repo ist seit 01.12.2026 öffentlich: GitHub-Macs sind dafür gratis. Jeder Stand auf main wird gebaut.
+# Baut Nova auf einem Mac bei GitHub, signiert in Apples Cloud mit dem App-Store-Connect-Schlüssel und lädt zu TestFlight hoch.
+# Schlüssel und Nova-Adresse kommen nur aus Secrets, nie aus dem Repo. Jeder Stand auf main wird gebaut.
 on:
   workflow_dispatch: {}
   push:
     branches: [main]
-    paths-ignore: ["README.md", "docs/**", "codemagic.yaml"]   # reine Text-Änderungen bauen keine neue App
+    paths-ignore: ["README.md", "docs/**", "kern/**", "ci/**", ".github/workflows/pruefbau.yml"]
 concurrency:
   group: testflight
   cancel-in-progress: false
+permissions:
+  contents: read
 defaults:
   run:
     shell: bash -eo pipefail {0}
 jobs:
   bau:
-    runs-on: macos-15-intel
+    # Signiert und hochgeladen wird nur vom Zweig main – auch beim Start von Hand
+    if: github.ref == 'refs/heads/main'
+    environment: testflight
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Xcode
+      - name: Xcode und Projekt
         run: |
-          ls -d /Applications/Xcode*.app
           neu="$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)"
-          test -n "$neu" || { echo "Kein Xcode 26 auf diesem Mac – Apple verlangt das iOS-26-SDK"; exit 1; }
+          test -n "$neu" || { echo "Kein Xcode ab 26 auf diesem Mac – Apple verlangt das aktuelle SDK"; exit 1; }
           sudo xcode-select -s "$neu"
           xcodebuild -version
-      - name: Projekt erzeugen
-        run: |
-          brew install xcodegen
+          command -v xcodegen >/dev/null || brew install xcodegen
           xcodegen generate
-      - name: Schlüssel bereitlegen
+          xcodebuild -downloadComponent MetalToolchain
+      - name: Archiv bauen (unsigniert; Fähigkeiten vorläufig eingetragen, echt signiert wird beim Export in Apples Cloud)
+        env:
+          NOVA_URL: ${{ secrets.NOVA_URL }}
+        run: |
+          NUMMER=$(( ${{ github.run_number }} + 20 ))
+          xcodebuild -project Relief.xcodeproj -scheme Relief -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Nova.xcarchive" archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            NOVA_URL="$NOVA_URL" CURRENT_PROJECT_VERSION="$NUMMER" > "$RUNNER_TEMP/archiv.log" 2>&1 || { grep -E "error:" -A3 "$RUNNER_TEMP/archiv.log" | head -60; exit 1; }
+          app="$(ls -d "$RUNNER_TEMP/Nova.xcarchive/Products/Applications/"*.app)"
+          test -d "$app/Watch/ReliefUhr.app" && test -d "$app/PlugIns/ReliefWidgets.appex" && test -f "$app/default.metallib"
+          # Die Adresse muss im Paket stehen, sonst zeigt die App nur Beispieldaten
+          test -n "$(/usr/libexec/PlistBuddy -c 'Print :NovaURL' "$app/Info.plist")" || { echo "Nova-Adresse fehlt im Paket"; exit 1; }
+          for erw in "$app"/PlugIns/*.appex; do codesign --force --sign - --timestamp=none "$erw"; done
+          for uhr in "$app"/Watch/*.app; do codesign --force --sign - --timestamp=none "$uhr"; done
+          codesign --force --sign - --entitlements Relief/Nova.entitlements --timestamp=none "$app"
+          echo "Build-Nummer: $NUMMER"
+      - name: Schlüssel bereitlegen (erst jetzt, unmittelbar vor dem Upload)
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -38,25 +57,6 @@ jobs:
           umask 077
           mkdir -p "$RUNNER_TEMP/schluessel"
           printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/schluessel/AuthKey_${ASC_KEY_ID}.p8"
-      - name: Archiv bauen (unsigniert; Fähigkeiten vorläufig eingetragen, echt signiert wird beim Export in Apples Cloud)
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          NOVA_URL: ${{ secrets.NOVA_URL }}
-        run: |
-          xcodebuild -project Nova.xcodeproj -scheme Nova -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Nova.xcarchive" archive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            NOVA_URL="$NOVA_URL" CURRENT_PROJECT_VERSION="$(( ${{ github.run_number }} + 20 ))" | tail -40
-          test -d "$RUNNER_TEMP/Nova.xcarchive"
-          # Fähigkeiten (Health, Home, Siri, NFC) als vorläufige Signatur ins Archiv, damit der Export sie übernimmt
-          app="$(ls -d "$RUNNER_TEMP/Nova.xcarchive/Products/Applications/"*.app)"
-          ls "$app"/Watch 2>/dev/null || echo "Hinweis: keine Uhr-App eingebettet"
-          ls "$app"/PlugIns 2>/dev/null || echo "Hinweis: keine Widget-Erweiterung eingebettet"
-          for erw in "$app"/PlugIns/*.appex; do [ -d "$erw" ] && codesign --force --sign - --timestamp=none "$erw"; done   # Widgets (Dynamic Island)
-          for uhr in "$app"/Watch/*.app; do [ -d "$uhr" ] && codesign --force --sign - --timestamp=none "$uhr"; done   # Uhr-App zuerst
-          codesign --force --sign - --entitlements Nova/Nova.entitlements --timestamp=none "$app"
-          codesign -d --entitlements - "$app" | grep -c healthkit
       - name: Zu TestFlight hochladen
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}

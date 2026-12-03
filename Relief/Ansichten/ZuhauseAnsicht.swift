@@ -1,0 +1,262 @@
+import SwiftUI
+import UIKit
+
+/// Zuhause: Raumname erhaben, jede Lampe eine Nische. Leuchtet die Nische in der Lampenfarbe, ist die Lampe an.
+/// Tippen schaltet · seitlich ziehen dimmt · halten öffnet.
+struct ZuhauseAnsicht: View {
+    var welt: Welt
+    let lage: Wandlage
+    @State private var offen: String? = nil            // Lampe, deren Detailblatt offen ist
+    @State private var ziehStart: [String: Int] = [:]
+
+    var body: some View {
+        Bereich(lage: lage) { spalte in
+            VStack(alignment: .leading, spacing: 0) {
+                Kopf(name: "Zuhause", stand: welt.hausStand)
+
+                if !welt.szenen.isEmpty {
+                    let reihen = stride(from: 0, to: welt.szenen.count, by: 3).map { Array(welt.szenen[$0..<min($0 + 3, welt.szenen.count)]) }
+                    ForEach(reihen.indices, id: \.self) { i in
+                        HStack(spacing: 9) {
+                            ForEach(reihen[i]) { s in
+                                let gilt = welt.beispiel ? welt.szeneGiltImBeispiel(s) : s.gilt
+                                Button {
+                                    welt.stelle(s)
+                                    Klopfen.an()
+                                } label: {
+                                    Pille(text: s.name, an: gilt, licht: .gewaehlt(id: s.id, an: gilt))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(gilt ? .isSelected : [])
+                            }
+                        }
+                        .padding(.top, i == 0 ? 10 : 9)
+                    }
+                }
+
+                ForEach(zeilen, id: \.first!.id) { zeile in
+                    if zeile.count == 2 {
+                        HStack(alignment: .top, spacing: 14) {
+                            raum(zeile[0], breite: (spalte - 14) / 2, gross: 48)
+                            raum(zeile[1], breite: (spalte - 14) / 2, gross: 48)
+                        }
+                    } else {
+                        raum(zeile[0], breite: spalte, gross: 62)
+                    }
+                }
+
+                if welt.raeume.isEmpty {
+                    NovaSatz(text: welt.verbunden ? "Ich sehe gerade keine Lampen." : "Ich erreiche den Nova-Server gerade nicht.")
+                        .padding(.top, 22)
+                } else {
+                    Text("Tippen schaltet · seitlich ziehen dimmt · halten öffnet")
+                        .font(.system(size: 14, weight: .medium)).foregroundStyle(Farbe.tinte3)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 16)
+                }
+            }
+        }
+        .sheet(isPresented: Binding(get: { offen != nil }, set: { if !$0 { offen = nil } })) {
+            if let id = offen, let l = welt.lampe(id) {
+                Lampenblatt(welt: welt, lampe: l, raum: welt.raeume.first { $0.lampen.contains { $0.id == id } }?.name ?? "")
+                    .presentationDetents([.height(l.tv ? 150 : (l.farbig ? 310 : 230))])
+                    .presentationDragIndicator(.visible)
+                    .presentationBackground(.regularMaterial)
+                    .presentationCornerRadius(30)
+            }
+        }
+    }
+
+    /// Zwei halbe Räume hintereinander teilen sich eine Zeile.
+    private var zeilen: [[Raum]] {
+        var aus: [[Raum]] = []
+        var i = 0
+        while i < welt.raeume.count {
+            if welt.raeume[i].halb, i + 1 < welt.raeume.count, welt.raeume[i + 1].halb {
+                aus.append([welt.raeume[i], welt.raeume[i + 1]]); i += 2
+            } else {
+                aus.append([welt.raeume[i]]); i += 1
+            }
+        }
+        return aus
+    }
+
+    @ViewBuilder
+    private func raum(_ r: Raum, breite: CGFloat, gross: CGFloat) -> some View {
+        let lampen = r.lampen.filter { !$0.tv }
+        let reihen = stride(from: 0, to: lampen.count, by: 3).map { Array(lampen[$0..<min($0 + 3, lampen.count)]) }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .bottom, spacing: 12) {
+                Erhaben(text: r.name.uppercased(), groesse: gross, laufweite: gross * 0.01, hoehe: gross * 0.9,
+                        platz: breite - infoBreite(r))
+                    .padding(.leading, -gross * 0.04)
+                Spacer(minLength: 0)
+                if !r.info.isEmpty {
+                    HStack(spacing: 6) {
+                        if r.meldet { Circle().fill(Farbe.akzent).frame(width: 7, height: 7) }
+                        Text(r.info).font(Schrift.neben).foregroundStyle(Farbe.tinte2).lineLimit(1)
+                    }
+                    .fixedSize()
+                    .padding(.bottom, 6)
+                }
+            }
+            ForEach(reihen.indices, id: \.self) { i in
+                HStack(spacing: 9) {
+                    ForEach(reihen[i]) { l in kachel(l) }
+                }
+                .padding(.top, i == 0 ? 8 : 9)
+            }
+            ForEach(r.lampen.filter { $0.tv }) { l in kachel(l).padding(.top, 9) }
+        }
+        .frame(width: breite, alignment: .leading)
+        .padding(.top, 18)
+    }
+
+    /// Platz, den die Info rechts neben dem Raumnamen braucht
+    private func infoBreite(_ r: Raum) -> CGFloat {
+        guard !r.info.isEmpty else { return 0 }
+        let b = (r.info as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 14, weight: .medium)]).width
+        return ceil(b) + (r.meldet ? 13 : 0) + 28      // Text, Punkt, Abstand und etwas Luft, damit die Info nie abgeschnitten wird
+    }
+
+    /// NISCHE = Taste. Tippen schaltet, seitlich ziehen dimmt, halten öffnet das Detailblatt.
+    private func kachel(_ l: Lampe) -> some View {
+        let matt = l.an && !l.tv && l.hell < 50
+        let tinte = l.an ? (matt ? Farbe.tinte : Farbe.anTinte) : Farbe.tinte2
+        let stand = !l.erreichbar ? "Nicht erreichbar" : (!l.an ? "Aus" : (l.tv ? "An" : "\(l.hell) %"))
+        return Group {
+            if l.tv {
+                HStack {
+                    Text(l.kurz).font(.system(size: 16, weight: .bold)).kerning(-0.24).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(stand).font(Schrift.neben).monospacedDigit().opacity(0.75)
+                }
+                .frame(height: 50)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(l.kurz).font(.system(size: 16, weight: .bold)).kerning(-0.24).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(stand).font(Schrift.neben).monospacedDigit().opacity(0.75).lineLimit(1)
+                }
+                .frame(height: 64)
+            }
+        }
+        .foregroundStyle(tinte)
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .nische(radius: 18, licht: .lampe(id: l.id, farbe: l.rgb, hell: Float(l.hell) / 100, an: l.an, tv: l.tv))
+        .contentShape(RoundedRectangle(cornerRadius: 18))
+        .onTapGesture {
+            welt.schalte(l.id)
+            l.an ? Klopfen.aus() : Klopfen.an()
+        }
+        .onLongPressGesture(minimumDuration: 0.4) {
+            Klopfen.reiter()
+            offen = l.id
+        }
+        .simultaneousGesture(DragGesture(minimumDistance: 14).onChanged { g in
+            guard l.dimmbar, abs(g.translation.width) > abs(g.translation.height) * 1.5 else { return }
+            let start = ziehStart[l.id] ?? (l.an ? l.hell : 0)
+            ziehStart[l.id] = start
+            welt.dimme(l.id, auf: start + Int(g.translation.width / 2.2), fertig: false)
+        }.onEnded { g in
+            guard let start = ziehStart.removeValue(forKey: l.id) else { return }
+            welt.dimme(l.id, auf: start + Int(g.translation.width / 2.2), fertig: true)
+            Klopfen.an()
+        })
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(l.kurz)
+        .accessibilityValue(stand)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAdjustableAction { richtung in
+            guard l.dimmbar else { return }
+            welt.dimme(l.id, auf: l.hell + (richtung == .increment ? 10 : -10), fertig: true)
+        }
+    }
+}
+
+/// Detailblatt: eine Scheibe vor der Wand; darin gelten dieselben Zeichen. Dunkle Mulde = aus, Licht in der Mulde = an.
+struct Lampenblatt: View {
+    var welt: Welt
+    let lampe: Lampe
+    let raum: String
+
+    private var farbe: Color { Color(red: Double(lampe.rgb.x), green: Double(lampe.rgb.y), blue: Double(lampe.rgb.z)) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(lampe.kurz).font(Schrift.titel).kerning(-0.44).foregroundStyle(Farbe.tinte)
+                    Text(raum).font(Schrift.neben).foregroundStyle(Farbe.tinte2)
+                }
+                Spacer(minLength: 0)
+                Button {
+                    welt.schalte(lampe.id)
+                    lampe.an ? Klopfen.aus() : Klopfen.an()
+                } label: {
+                    ZStack(alignment: lampe.an ? .trailing : .leading) {
+                        Capsule().fill(lampe.an ? farbe : Farbe.mulde)
+                            .shadow(color: lampe.an ? farbe.opacity(0.7) : .clear, radius: 9)
+                        Circle().fill(lampe.an ? Color.white : Farbe.wand).frame(width: 28, height: 28).padding(4)
+                            .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
+                    }
+                    .frame(width: 62, height: 36)
+                    .animation(.snappy(duration: 0.25), value: lampe.an)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(lampe.an ? "Ausschalten" : "Einschalten")
+            }
+            if lampe.dimmbar {
+                GeometryReader { g in
+                    let anteil = lampe.an ? CGFloat(lampe.hell) / 100 : 0
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 22).fill(Farbe.mulde)
+                        Rectangle().fill(farbe).frame(width: g.size.width * anteil)
+                        HStack {
+                            Text("Helligkeit").font(.system(size: 16, weight: .bold))
+                            Spacer()
+                            Text(lampe.an ? "\(lampe.hell) %" : "Aus").font(Schrift.titel).monospacedDigit()
+                        }
+                        .foregroundStyle(anteil > 0.55 ? Farbe.anTinte : Farbe.tinte)
+                        .padding(.horizontal, 20)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 22))
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { z in
+                        welt.dimme(lampe.id, auf: Int((z.location.x / g.size.width * 100).rounded()), fertig: false)
+                    }.onEnded { z in
+                        welt.dimme(lampe.id, auf: Int((z.location.x / g.size.width * 100).rounded()), fertig: true)
+                        Klopfen.an()
+                    })
+                }
+                .frame(height: 60)
+                .padding(.top, 18)
+                .accessibilityElement()
+                .accessibilityLabel("Helligkeit")
+                .accessibilityValue("\(lampe.hell) Prozent")
+            }
+            if lampe.farbig {
+                HStack {
+                    ForEach(Lampenfarben.alle.indices, id: \.self) { i in
+                        let f = Lampenfarben.alle[i].rgb
+                        Button {
+                            welt.faerbe(lampe.id, i)
+                            Klopfen.an()
+                        } label: {
+                            Circle().fill(Color(red: Double(f.x), green: Double(f.y), blue: Double(f.z)))
+                                .frame(width: 44, height: 44)
+                                .overlay(Circle().strokeBorder(.black.opacity(0.14), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Lampenfarben.alle[i].name)
+                        if i < Lampenfarben.alle.count - 1 { Spacer(minLength: 0) }
+                    }
+                }
+                .padding(.top, 18)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 26)
+    }
+}

@@ -1,41 +1,41 @@
 <div align="center">
 
-<img src="Nova/Assets.xcassets/AppIcon.appiconset/symbol-1024.png" width="120" alt="Nova">
+<img src="Relief/Assets.xcassets/AppIcon.appiconset/symbol-1024.png" width="120" alt="Nova">
 
 # Nova
 
-**Ein persönlicher KI-Assistent – als native App für iPhone, iPad und Apple Watch.**
+**Ein persönlicher Butler – native App für iPhone, iPad und Apple Watch.**
 
-Nova plant den Tag, erledigt Aufträge selbstständig, steuert das Zuhause und meldet sich von selbst, wenn eine Entscheidung ansteht.
-
-![iOS 26](https://img.shields.io/badge/iOS-26-000?logo=apple&logoColor=white)
-![watchOS 11](https://img.shields.io/badge/watchOS-11-000?logo=apple&logoColor=white)
-![Swift](https://img.shields.io/badge/Swift-F05138?logo=swift&logoColor=white)
-![SwiftUI](https://img.shields.io/badge/SwiftUI-Liquid%20Glass-0A84FF)
-[![TestFlight](https://github.com/bastianbladeck1911-afk/nova-app/actions/workflows/testflight.yml/badge.svg)](https://github.com/bastianbladeck1911-afk/nova-app/actions/workflows/testflight.yml)
+Drauflosreden genügt: Licht, Termin, Erinnerung, eine Frage oder ein Auftrag kommen an der richtigen Stelle an.
 
 </div>
 
 ---
 
-## Überblick
+## Die Wand
+
+Die App ist eine Wand aus Putz. Vier Regeln, überall gleich:
+
+| Zeichen | Bedeutung |
+|---|---|
+| **Erhaben** | die Hauptsache eines Bereichs, nur zum Lesen |
+| **Nische** | Taste – alles, was in die Wand eingelassen ist, kann man antippen |
+| **Licht** | an, läuft, gewählt. Lampenfarbe = Lampe · Blau = Nova arbeitet · Orange = Nova hört zu oder braucht dich · Weiß = hier bist du |
+| **Pfeil** | öffnet Näheres |
+
+Das Layout meldet jede Nische und jede erhabene Schrift mit ihrem Ort. Daraus entsteht ein Höhenbild; die Grafikkarte
+zeichnet es weich, backt Putzkorn, Tageslicht und Schlagschatten einmal ein und rechnet danach je Bild nur noch die Lichter.
+Beim Blättern gleitet die gebackene Wand mit dem Inhalt hinter Sturz und Sockel.
+
+## Was Nova kann
 
 | | |
 |---|---|
-| **Heute** | Begrüßung, Wetter am aktuellen Standort, die zwei wichtigsten Meldungen, Kalender und Erinnerungen – auf einem Himmel, der sich nach Tageszeit und Wetter färbt. |
-| **Zuhause** | Licht, Szenen, Fernseher und Haustür im Stil von Apple Home. Die Tür öffnet nur mit Face ID über einen Schlüssel im Secure Enclave. |
-| **Projekte** | Jedes Projekt hat einen eigenen Chat mit Nova, Routinen und Notizen. Nova arbeitet als Agent und fragt nur nach, wenn wirklich etwas zu entscheiden ist. |
-| **Frag Nova** | Schreiben, sprechen oder ein Foto zeigen – die Antwort erscheint Wort für Wort. |
-| **Aktivität** | Von links hereinwischen: was Nova gerade tut, worauf sie wartet, was erledigt ist. |
-| **Apple Watch** | Auf die Uhr sprechen genügt: „Licht im Wohnzimmer aus“, „Erinnere mich um 19 Uhr …“. |
-
-## Was Nova besonders macht
-
-- **Meldet sich von selbst** – Mitteilungen mit Antwort-Knöpfen, bei Rückfragen auf Wunsch auch als echter Anruf (CallKit).
-- **Live-Aktivität** – „Nova arbeitet“ erscheint in der Dynamic Island, auch wenn die App geschlossen ist.
-- **„Hey Siri, frag Nova“** – über App Intents, mit Antwort per Sprache.
-- **Handelt auf dem Gerät** – legt echte Einträge in Apples Erinnerungen an, wenn Nova das per stillem Push anstößt.
-- **Bewegung mit Sinn** – Regen, Schnee und Sterne im Himmel, Zoom von der Projektkarte ins Projekt, Kacheln, die beim Scrollen hereinschweben. „Bewegung reduzieren“ wird respektiert.
+| **Heute** | Der nächste Termin steht erhaben in der Wand, darunter was danach kommt, offene Erinnerungen, Zuhause und laufende Aufträge. Termine und Erinnerungen liegen in Apple Kalender und Erinnerungen. |
+| **Zuhause** | Jede Lampe eine Nische: tippen schaltet, seitlich ziehen dimmt, halten öffnet das Detailblatt. |
+| **Chat** | Schreiben oder sprechen. Nova unterscheidet selbst: „Fr 17 Uhr Pflanzen gießen“ ist eine Erinnerung, „Fr 20 Uhr Fest“ ein Termin. |
+| **Aufträge** | Fortschritt in Prozent mit geschätzter Restzeit. Braucht Nova eine Entscheidung, kommt eine Meldung mit Antwort-Knöpfen; tippen führt direkt zur Frage. |
+| **Apple Watch** | Aktionstaste drücken und sprechen. Zurück kommt eine Kurzbestätigung. |
 
 ## Aufbau
 
@@ -44,47 +44,40 @@ flowchart LR
     subgraph Geräte
         A[iPhone / iPad] --- W[Apple Watch]
     end
-    A -- "HTTPS (privates Netz)" --> S[Nova-Server]
-    S --> C[Claude als Agent]
-    S --> H[Home Assistant]
-    S -- "Push, Anruf, Live-Aktivität" --> A
+    A -- "HTTPS, privates Netz" --> K[Butler-Kern]
+    K --> H[Home Assistant]
+    K --> N[Nova-Dienst: Aufträge und Fragen]
+    N -- "Meldung, Live-Aktivität" --> A
 ```
 
-Die App ist bewusst schlank: Denken und Handeln passiert auf dem Nova-Server, die App zeigt den Stand sofort aus dem Speicher und frischt im Hintergrund auf.
-Zugangsdaten liegen nie in der App, sondern in einem Tresor auf dem Server, der sie nur benutzt und nie herausgibt.
-
-## Projektstruktur
+Die App ist schlank: Sie zeigt den letzten bekannten Stand sofort und frischt im Hintergrund auf. Denken und Handeln passiert auf dem eigenen Server.
+Zugangsdaten liegen weder in der App noch im Kern, sondern in einem Tresor, der sie nur stellvertretend benutzt.
 
 ```text
-Nova/
-├── Hauptansicht.swift     Tabs, Seitenleiste, Wischgesten
-├── Heute/                 Startseite und Detailblätter
-├── Zuhause/               Smart Home, Haustür mit Secure Enclave
-├── Projekte/              Projektliste und Chat
-├── Frag/                  Fragen mit Text, Sprache, Kamera
-├── Aktivitaet/            Was Nova gerade tut
-├── Einstellungen/
-├── Oberflaeche/           Himmel, Glas-Bausteine, Bewegung
-└── Kern/                  Server, Stand, Push und Anrufe, Live-Aktivität, Uhr-Empfang
-NovaUhr/                   watchOS-App (Sprachaufnahme)
-NovaWidgets/               Live-Aktivität und Dynamic Island
-project.yml                XcodeGen-Projektbeschreibung
+Relief/
+├── Wand/            die Putzwand: Regeln, Höhenbild (CoreGraphics), Zeichner und Shader (Metal), Bausteine
+├── Ansichten/       Heute, Zuhause, Chat, Aufträge, Zuhören, Leiste
+└── Kern/            Verbindung, Stand, Kalender, Zuhören, Meldungen, Live-Aktivität, Uhr-Empfang
+ReliefUhr/           Uhr-App
+ReliefWidgets/       Live-Aktivität für Sperrbildschirm und Dynamic Island
+kern/                Butler-Kern für den eigenen Server (Python, ohne fremde Pakete) mit Tests
+ci/                  Bildprobe im Simulator, Prüfung vor jedem Push
 ```
+
+### Die Sperre
+
+Der Kern entscheidet an genau einer Stelle (`kern/sperre.py`), ob ein Gerät geschaltet werden darf – im Zweifel nicht:
+nur Geräte aus einer festen Liste, Gruppen und Szenen nur aus bekannten dimmbaren Lampen, und was nach dem Server klingt, nie.
 
 ## Bauen
 
-Das Xcode-Projekt wird mit [XcodeGen](https://github.com/yonaskolb/XcodeGen) aus `project.yml` erzeugt:
+Kein Mac nötig. Das Xcode-Projekt entsteht mit [XcodeGen](https://github.com/yonaskolb/XcodeGen) aus `project.yml`.
 
-```sh
-brew install xcodegen
-xcodegen generate
-open Nova.xcodeproj
-```
+- `Prüfbau` (Zweig `relief`): Simulatorbau, unsignierter Gerätebau mit Uhr-App und Widgets, Bildprobe mit Gerätemaske.
+- `TestFlight` (Zweig `main`): Archiv, Signatur in Apples Cloud, Upload. Secrets: `ASC_KEY_P8`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `NOVA_URL`.
 
-Jeder Stand auf `main` wird automatisch auf einem Mac bei GitHub gebaut, in Apples Cloud signiert und zu TestFlight hochgeladen (`.github/workflows/testflight.yml`).
-Benötigte Secrets: `ASC_KEY_P8`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `NOVA_URL`.
+Tests des Kerns: `cd kern && python3 -m unittest discover -s tests`
 
 ## Hinweis
 
-Privates Projekt, öffentlich einsehbar. Ohne eigenen Nova-Server ist die App nicht nutzbar.
-Alle Rechte vorbehalten.
+Privates Projekt, öffentlich einsehbar. Ohne eigenen Server ist die App nicht nutzbar. Alle Rechte vorbehalten.

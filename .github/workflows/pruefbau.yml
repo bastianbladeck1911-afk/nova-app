@@ -1,0 +1,62 @@
+name: Prüfbau
+# Baut die neue App (Design „Relief“) auf einem Mac bei GitHub und fotografiert sie im Simulator. Kein Upload, keine Zugänge.
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [relief]
+    paths-ignore: ["README.md", "kern/**", "docs/**"]
+concurrency:
+  group: pruefbau
+  cancel-in-progress: true
+jobs:
+  bau:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode und Projekt
+        run: |
+          set -eu
+          neu="$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)"
+          test -n "$neu" || { ls -d /Applications/Xcode*.app; echo "Kein Xcode ab 26 auf diesem Mac"; exit 1; }
+          sudo xcode-select -s "$neu"
+          xcodebuild -version
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen generate
+          mkdir -p out
+          xcodebuild -downloadComponent MetalToolchain
+      - name: Simulatorbau (iPhone, iPad, Uhr)
+        run: |
+          set -u
+          xcodebuild -project Relief.xcodeproj -scheme Relief -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build build \
+            -IDEBuildingContinueBuildingAfterErrors=YES > out/simulator-xcodebuild.log 2>&1
+          status=$?
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" -A4 out/simulator-xcodebuild.log | head -250 || true
+          test $status -eq 0 || exit 1
+          test -f build/Build/Products/Debug-iphonesimulator/Relief.app/default.metallib
+      - name: Gerätebau (Release, unsigniert, mit Uhr-App)
+        run: |
+          set -u
+          xcodebuild -project Relief.xcodeproj -scheme Relief -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build-geraet build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > out/geraet-xcodebuild.log 2>&1
+          status=$?
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" -A4 out/geraet-xcodebuild.log | head -80 || true
+          test $status -eq 0 || exit 1
+          app=build-geraet/Build/Products/Release-iphoneos/Relief.app
+          test -x "$app/Relief" && test -f "$app/default.metallib" && test -d "$app/Watch/ReliefUhr.app" && test -d "$app/PlugIns/ReliefWidgets.appex"
+          { echo "Kennung $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"; echo "Uhr-App: $(ls "$app/Watch")"; du -sh "$app" | cut -f1; xcodebuild -version | tr '\n' ' '; } | tee out/geraetebau.txt
+      - name: Bildprobe im Simulator
+        run: |
+          ci/bildprobe.sh build/Build/Products/Debug-iphonesimulator/Relief.app out/bilder \
+            "$(ls -d build/Build/Products/Debug-watchsimulator/ReliefUhr.app 2>/dev/null || true)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pruefbau
+          retention-days: 5
+          path: |
+            out/bilder
+            out/geraetebau.txt
+            out/*-xcodebuild.log

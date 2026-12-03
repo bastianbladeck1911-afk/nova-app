@@ -1,0 +1,16 @@
+[Unit]
+Description=Nova Butler-Kern (ein Dienst für iPhone, iPad und Uhr)
+After=network-online.target nova-web.service
+Wants=network-online.target
+
+[Service]
+# Adresse von Home Assistant und weitere Einstellungen stehen nur in dieser Datei, nie im Repo
+EnvironmentFile=%h/.config/nova-kern/umgebung
+# sg gibt dem Kern die Gruppe, die den Tresor benutzen darf; Zugänge selbst bekommt er nie
+ExecStart=/usr/bin/sg nova-tresor-nutzer -c "/usr/bin/python3 -I %h/.local/share/nova-kern/app/kern.py"
+# Kein NoNewPrivileges: sg braucht den Gruppenwechsel
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
