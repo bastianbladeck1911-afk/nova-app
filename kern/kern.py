@@ -203,7 +203,7 @@ class Zuhause:
                 if soll and jetzt - soll[0] < 4:                # eben geschaltet: Sollstand zeigen, bis Home Assistant nachzieht
                     eintrag.update(soll[1])
                 geraete.append(eintrag)
-            raeume.append({"name": raum.get("name"), "temperatur": raum.get("temperatur"), "geraete": geraete})
+            raeume.append({"name": raum.get("name"), "temperatur": temperatur.lies(raum.get("temperatur")), "geraete": geraete})
         szenen = [{"id": s["id"], "name": s.get("name"), "raum": s.get("raum")} for s in plan.get("szenen") or []
                   if sperre.darf(s.get("id"), "an")]
         return {"raeume": raeume, "szenen": szenen, "letzte_szene": (plan.get("letzte_szene") or {}).get("id")}

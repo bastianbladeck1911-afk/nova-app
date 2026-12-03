@@ -10,6 +10,14 @@ DRINNEN = re.compile(r"\b(drinnen|zuhause|zu hause|daheim|wohnung|bei mir)\b", r
 WEITERE = {"schlafen": "schlafzimmer", "wohnen": "wohnzimmer", "essen": "esszimmer", "baden": "badezimmer", "bad": "badezimmer"}
 
 
+def lies(wert) -> float | None:
+    """Der Nova-Dienst liefert die Temperatur als Text („20,8 °C“), die App erwartet eine Zahl."""
+    if isinstance(wert, (int, float)) and not isinstance(wert, bool):
+        return float(wert)
+    m = re.fullmatch(r"\s*(-?\d+(?:[.,]\d+)?)\s*(?:°\s*C)?\s*", wert) if isinstance(wert, str) else None
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
 def _grad(t: float) -> str:
     return f"{t:.1f}".replace(".", ",") + " °C"
 
@@ -18,7 +26,7 @@ def antwort(text: str, raeume: list) -> str | None:
     """Antworttext, oder None: dann ist die Frage nichts für den Kern."""
     if not FRAGE.search(text) or ANDERES.search(text):
         return None
-    werte = [(r["name"], float(r["temperatur"])) for r in raeume if isinstance(r.get("temperatur"), (int, float))]
+    werte = [(r["name"], t) for r in raeume if (t := lies(r.get("temperatur"))) is not None]
     alle = ", ".join(f"{n} {_grad(t)}" for n, t in werte)
     for r in raeume:
         name = str(r.get("name") or "")

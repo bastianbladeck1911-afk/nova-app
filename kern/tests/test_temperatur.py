@@ -11,6 +11,9 @@ class Temperatur(unittest.TestCase):
     def test_raum_mit_fuehler(self):
         self.assertEqual(antwort("Wie warm ist es im Schlafzimmer", RAEUME), "Im Raum Schlafen sind es 18,4 °C.")
 
+    def test_wert_als_text(self):
+        self.assertEqual(antwort("Wie warm ist es im Schlafzimmer", [{"name": "Schlafen", "temperatur": "20,8 °C"}]), "Im Raum Schlafen sind es 20,8 °C.")
+
     def test_raum_ohne_fuehler(self):
         self.assertIn("keinen Temperaturfühler", antwort("Wie kalt ist es in der Küche?", RAEUME))
 
