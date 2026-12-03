@@ -22,7 +22,7 @@ final class Live {
     }
 
     /// App ist offen: Fertiges, Fehler und Fragen sieht Basti jetzt hier – die Karte vom Sperrbildschirm nehmen.
-    func raeumeAuf() {
+    func raeumeAuf() {                  // „nicht aktiv“ schließt veraltete Karten ein, die nie ein Ende bekamen
         for a in Activity<NovaArbeitAttributes>.activities where a.activityState != .active || a.content.state.status != "laeuft" {
             Task { await a.end(nil, dismissalPolicy: .immediate) }
         }

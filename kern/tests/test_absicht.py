@@ -39,6 +39,7 @@ SAETZE = [
     ("Esszimmer Licht aus", "licht"),
     ("Mach die Küchenlampe an", "licht"),
     ("Wohnzimmerlicht auf 30 Prozent", "licht"),
+    ("Kannst du das Licht ausmachen?", "licht"),
 ]
 
 
@@ -115,6 +116,16 @@ class Uhrzeitworte(unittest.TestCase):
     def test_endzeit_in_der_bestaetigung(self):
         a = erkenne("Dienstag von 15 bis 18:00 Uhr Test Training", MI, LAMPEN)
         self.assertEqual(a.kurz(), "Dienstag 15 bis 18 Uhr: Test Training")
+
+
+class SchaltetNicht(unittest.TestCase):
+    """Sätze, bei denen nie sofort Licht geschaltet werden darf (Funde der Gegenprüfung)."""
+    def test_nicht(self):
+        for s in ["Wie lange ist das Wohnzimmerlicht an?", "Ist das Licht im Wohnen an", "morgen um 7 Wohnzimmerlicht an",
+                  "Neue Wohnzimmerlampe an der Decke montieren morgen", "Esstisch aus Eiche bestellen", "Wohnzimmer Fernseher aus",
+                  "Schlafzimmer Fenster auf, Heizung aus", "Ruf das Wohnzimmer an", "Alle Lichter aus außer Esszimmer", "Licht in 10 Minuten aus"]:
+            with self.subTest(s):
+                self.assertNotEqual(erkenne(s, MI, LAMPEN + ["Essen"]).art, "licht")
 
 if __name__ == "__main__":
     unittest.main()
