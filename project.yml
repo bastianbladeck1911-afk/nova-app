@@ -1,0 +1,60 @@
+# Nova (Design „Relief“) – Butler-App (iPhone, iPad, Apple Watch). Projekt wird mit XcodeGen erzeugt.
+name: Relief
+options:
+  bundleIdPrefix: de.basti
+  developmentLanguage: de
+  deploymentTarget:
+    iOS: "26.0"
+    watchOS: "11.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: 78WM6897A4
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+targets:
+  Relief:
+    type: application
+    platform: iOS
+    sources: [Relief]
+    info:
+      path: Relief/Info.plist
+      properties:
+        CFBundleDisplayName: Nova
+        CFBundleDevelopmentRegion: de
+        CFBundleLocalizations: [de]
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen: {}
+        ITSAppUsesNonExemptEncryption: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+    settings:
+      base:
+        PRODUCT_NAME: Relief
+        PRODUCT_BUNDLE_IDENTIFIER: de.basti.nova
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+        MTL_FAST_MATH: YES
+    dependencies:
+      - target: ReliefUhr
+  ReliefUhr:
+    type: application
+    platform: watchOS
+    sources: [ReliefUhr]
+    info:
+      path: ReliefUhr/Info.plist
+      properties:
+        CFBundleDisplayName: Nova
+        CFBundleDevelopmentRegion: de
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: de.basti.nova
+    settings:
+      base:
+        PRODUCT_NAME: ReliefUhr
+        PRODUCT_BUNDLE_IDENTIFIER: de.basti.nova.watchkitapp
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SKIP_INSTALL: YES
