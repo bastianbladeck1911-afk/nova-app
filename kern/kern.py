@@ -21,9 +21,11 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from absicht import erkenne  # noqa: E402
+from absicht import Absicht, erkenne  # noqa: E402
 from budget import Budget  # noqa: E402
 from sperre import Gesperrt, Sperre  # noqa: E402
+import schnell  # noqa: E402
+import stufe2  # noqa: E402
 import temperatur  # noqa: E402
 
 PORT = int(os.environ.get("KERN_PORT", "8795"))
@@ -34,6 +36,8 @@ DATEN = Path(os.environ.get("KERN_DATEN", Path.home() / ".local" / "share" / "no
 GERAETE = Path(os.environ.get("NOVA_WEB_GERAETE", Path.home() / ".config" / "nova" / "web-geraete"))
 SPERRLISTE = Path(os.environ.get("KERN_SPERRLISTE", Path.home() / "Nova-Projekte" / ".haus-sperre.json"))
 GRUPPEN = Path(os.environ.get("KERN_GRUPPEN", DATEN / "gruppen.json"))   # eigene Lichtgruppen: Kennung → Mitglieder
+PROJEKTE = Path(os.environ.get("NOVA_PROJEKTE", Path.home() / "Nova-Projekte"))
+VERLAUF = PROJEKTE / ".frag" / "verlauf.jsonl"            # derselbe Gesprächsverlauf wie beim Nova-Dienst
 OHNE_PRUEFUNG = os.environ.get("KERN_TEST") == "1"                       # nur für Tests auf dem Nova-Server selbst
 
 
@@ -453,6 +457,62 @@ def stand() -> dict:
     return inhalt
 
 
+def zugang_da() -> bool:
+    try:
+        return any(z.get("name") == stufe2.ZUGANG for z in tresor({"op": "liste"}, 5).get("zugaenge", []))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def melde_warnung():
+    art = BUDGET.warnung_faellig() if BUDGET else None
+    if art:
+        try:
+            if nova("POST", "/api/hinweis", {"art": art}, warten=5)[0] == 202:
+                BUDGET.warnung_gesendet()
+        except Exception as f:
+            protokoll("warnung nicht gesendet", type(f).__name__)
+
+
+def api_waechter():
+    """Merkt, wenn der Zugang dazukommt oder verschwindet, und prüft nach Ablauf auf neues Guthaben."""
+    while True:
+        time.sleep(60)
+        try:
+            BUDGET.zugang = zugang_da()
+            if BUDGET.pruefung_faellig() and BUDGET.stand()["pause"] == "abgelaufen":
+                stufe2.pruefe_guthaben(tresor, BUDGET, protokoll=protokoll)
+        except Exception as f:
+            protokoll("api-wächter", type(f).__name__)
+
+
+_wetter = {"zeit": 0.0, "wert": None}
+
+
+def schnelle_antwort(text: str) -> str | None:
+    """Direkt über die API; None heißt: der Nova-Dienst antwortet wie bisher."""
+    if not BUDGET or not BUDGET.stand()["api_an"]:
+        return None
+    try:
+        if time.time() - _wetter["zeit"] > 600:
+            status, d = nova("GET", "/api/start", warten=6)
+            _wetter.update(zeit=time.time(), wert=(d or {}).get("wetter") if status == 200 else None)
+    except Exception:
+        _wetter.update(zeit=time.time(), wert=None)
+    try:
+        raeume = ZUHAUSE.sicht()["raeume"] if schnell.HAUSFRAGE.search(text) else []
+        p = lies_json(PROJEKTE / ".profil.json", {}) or {}
+        daten = schnell.daten_block(str(p.get("ort") or ""), _wetter["wert"], raeume, datetime.now())
+        antwort = schnell.antworte(tresor, BUDGET, text, daten, schnell.lies_verlauf(VERLAUF), protokoll)
+    except Exception as f:
+        protokoll("schnell: fehler", type(f).__name__)
+        return None
+    if antwort:
+        schnell.merke(VERLAUF, text, antwort)
+    melde_warnung()
+    return antwort
+
+
 def eingabe(text: str, quelle: str) -> dict:
     beginn = time.perf_counter()
     try:
@@ -460,7 +520,13 @@ def eingabe(text: str, quelle: str) -> dict:
         namen = ZUHAUSE.namen_fuer_absicht()
     except Exception:
         namen = []
-    a = erkenne(text, datetime.now(), namen)
+    jetzt = datetime.now()
+    a = erkenne(text, jetzt, namen)
+    if a.art == "unklar" and schnell.ist_nachfrage(text, VERLAUF):
+        a = Absicht("frage", 0.8, titel=text, grund="Rückfrage zum Gespräch")
+    if BUDGET and stufe2.noetig(a):                             # nur wenn die Regeln nicht sicher sind: Claude Haiku
+        a = stufe2.deute(tresor, BUDGET, text, jetzt, namen, a, protokoll) or a
+        melde_warnung()
     antwort = {"art": a.art, "sicher": a.sicher, "kurz": "", "grund": a.grund}
     if a.art == "licht":
         n = ZUHAUSE.fuer_ziel(a.licht["ziel"], a.licht["aktion"], a.licht.get("wert"))
@@ -613,6 +679,9 @@ class Behandler(http.server.BaseHTTPRequestHandler):
             selbst = None                                       # Zuhause nicht lesbar: Nova antwortet wie bisher
         if selbst:
             protokoll("frage: Temperatur selbst beantwortet")
+        else:
+            selbst = schnelle_antwort(text)
+        if selbst:
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
@@ -668,7 +737,8 @@ def main():
     DATEN.mkdir(parents=True, exist_ok=True)
     os.chmod(DATEN, 0o700)
     FORTSCHRITT = Fortschritt(DATEN / "fortschritt.json")
-    BUDGET = Budget(DATEN / "kosten.json")
+    BUDGET = Budget(DATEN / "kosten.json", zugang_vorhanden=zugang_da())
+    protokoll("Claude-API:", "an" if BUDGET.stand()["api_an"] else "aus")
     try:
         ZUHAUSE.lade_namen()
         ZUHAUSE.lade_plan()
@@ -676,6 +746,7 @@ def main():
     except Exception as f:
         protokoll("Zuhause noch nicht lesbar:", type(f).__name__)
     threading.Thread(target=waechter, daemon=True).start()
+    threading.Thread(target=api_waechter, daemon=True).start()
     protokoll("Butler-Kern läuft an 127.0.0.1, Port", PORT)
     Server(("127.0.0.1", PORT), Behandler).serve_forever()
 

@@ -34,7 +34,6 @@ struct Raum: Identifiable {
     var name: String
     var info: String = ""
     var meldet = false                  // oranger Punkt vor der Info (z. B. Bewegung)
-    var halb = false                    // zwei halbe Räume stehen nebeneinander
     var lampen: [Lampe]
 }
 
@@ -42,6 +41,7 @@ struct Szene: Identifiable {
     var id: String
     var name: String
     var gilt = false
+    var raum = ""                       // leer = gilt für mehrere Räume
     var hell: [String: Int] = [:]       // nur Beispieldaten: Lampe → Helligkeit
 }
 
@@ -448,10 +448,10 @@ final class Welt {
             }
             guard !lampen.isEmpty else { continue }
             Welt.kuerze(&lampen)
-            neu.append(Raum(name: r.name, info: info, meldet: meldet, halb: lampen.count == 1 && info.isEmpty, lampen: lampen))
+            neu.append(Raum(name: r.name, info: info, meldet: meldet, lampen: lampen))
         }
         raeume = neu
-        szenen = s.haus.szenen.prefix(6).map { Szene(id: $0.id, name: $0.name ?? "Szene", gilt: $0.id == s.haus.letzte_szene) }
+        szenen = s.haus.szenen.prefix(16).map { Szene(id: $0.id, name: $0.name ?? "Szene", gilt: $0.id == s.haus.letzte_szene, raum: $0.raum ?? "") }
         // Waren die Aufträge nicht lesbar, bleibt die alte Liste stehen – und keine Meldung wird weggeräumt
         guard s.auftraege_fehler == nil else { return }
         auftraege = s.auftraege.map { a in
@@ -514,8 +514,8 @@ final class Welt {
                 Lampe(id: "wand", kurz: "Ambientebeleuchtung Wohnwand", an: false, hell: 60, rgb: f[3].rgb, farbig: true),
                 Lampe(id: "tv", kurz: "TV · Wohnzimmer", an: true, hell: 35, rgb: f[5].rgb, tv: true, dimmbar: false),
             ]),
-            Raum(name: "Essen", halb: true, lampen: [Lampe(id: "essen", kurz: "Essen", an: true, hell: 85, rgb: f[1].rgb)]),
-            Raum(name: "Küche", halb: true, lampen: [Lampe(id: "kueche", kurz: "Küche", an: false, hell: 100, rgb: f[2].rgb)]),
+            Raum(name: "Essen", lampen: [Lampe(id: "essen", kurz: "Essen", an: true, hell: 85, rgb: f[1].rgb)]),
+            Raum(name: "Küche", lampen: [Lampe(id: "kueche", kurz: "Küche", an: false, hell: 100, rgb: f[2].rgb)]),
             Raum(name: "Schlafen", info: "19,5 °C", lampen: [
                 Lampe(id: "sdecke", kurz: "Deckenlampe", an: false, hell: 50, rgb: f[1].rgb),
                 Lampe(id: "go", kurz: "Go", an: false, hell: 30, rgb: f[5].rgb, farbig: true),

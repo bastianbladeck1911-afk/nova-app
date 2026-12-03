@@ -1,7 +1,7 @@
 """Absichtserkennung, Stufe 1: Regeln. Kostet nichts, antwortet in Millisekunden.
 
 Fünf Arten: licht · erinnerung · termin · auftrag · frage. Alles andere ist „unklar“ und geht an Stufe 2
-(Claude Haiku mit festem Formular) – die ist hier bewusst noch nicht angeschlossen, damit kein Geld fließt.
+(Claude Haiku mit festem Formular, siehe stufe2.py).
 
 Termin oder Erinnerung? Etwas, wo man hingeht oder das dauert, ist ein Termin. Etwas, das man tut, ist eine Erinnerung.
 """
@@ -179,7 +179,7 @@ def lies_zeit(text: str, jetzt: datetime) -> tuple[datetime | None, datetime | N
                 tag = None
     # Freitag / am Fr / nächsten Montag
     if tag is None:
-        m = re.search(r"\b(?:am |an |diesen |kommenden |(nächste[nr]? ))?(" + "|".join(sorted(WOCHENTAGE, key=len, reverse=True)) + r")\b\.?", rest, re.I)
+        m = re.search(r"\b(?:am |an |diesen |kommenden |(nächste[nr]? ))?(" + "|".join(sorted(set(WOCHENTAGE) - {"so"}, key=len, reverse=True)) + r"|(?<=\bam )so|so(?=\.))\b\.?", rest, re.I)
         if m:
             ziel = WOCHENTAGE[m.group(2).lower()]
             ab = (ziel - jetzt.weekday()) % 7
@@ -216,7 +216,7 @@ def lies_zeit(text: str, jetzt: datetime) -> tuple[datetime | None, datetime | N
 RAUMWORT = {"esszimmer": "essen", "essbereich": "essen", "wohnzimmer": "wohnen", "schlafzimmer": "schlafen", "küchen": "küche"}
 # Hier wird nicht sofort geschaltet: Ausnahmen, spätere Zeiten, Arbeiten an der Lampe
 NICHT_SOFORT = re.compile(
-    r"\b(außer|ausser|bis auf|ohne|morgen|übermorgen|später|nachher|montags?|dienstags?|mittwochs?|donnerstags?|freitags?|samstags?|sonntags?|"
+    r"\b(nicht|außer|ausser|bis auf|ohne|morgen|übermorgen|später|nachher|montags?|dienstags?|mittwochs?|donnerstags?|freitags?|samstags?|sonntags?|"
     r"um (\d|ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|halb|viertel)\w*|in \w+ (minuten?|stunden?)|\d{1,2} ?uhr|"
     r"montier\w*|installier\w*|bestell\w*|kauf\w*|reparier\w*|wechsel\w*|tausch\w*|besorg\w*)\b")
 # Fragen schalten nichts – „Kannst du das Licht ausmachen?“ ist dagegen eine Bitte

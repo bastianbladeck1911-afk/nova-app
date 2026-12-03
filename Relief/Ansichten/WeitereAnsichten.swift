@@ -156,7 +156,7 @@ struct ChatAnsicht: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Bereich(lage: lage) { spalte in
+            Bereich(lage: lage, anker: "\(welt.gespraech.count)·\(welt.gespraech.last?.text.count ?? 0)") { spalte in
                 VStack(alignment: .leading, spacing: 0) {
                     Kopf(name: "Chat", stand: welt.gespraech.last?.wartet == true ? "Nova denkt nach …" : (welt.verbunden ? "Nova ist bereit" : "nicht verbunden"))
                     Erhaben(text: "NOVA", groesse: 58, laufweite: 1.16, hoehe: 54, platz: spalte, licht: .streif(.titel))

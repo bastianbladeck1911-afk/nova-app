@@ -140,14 +140,29 @@ enum Klopfen {
 /// Ein blätternder Bereich: der Inhalt gleitet mit der Wand hinter Sturz und Sockel.
 struct Bereich<Inhalt: View>: View {
     let lage: Wandlage
+    /// Gesetzt: der Bereich steht am Ende und läuft mit, sobald sich dieser Wert ändert (Chat)
+    var anker: String? = nil
     @ViewBuilder var inhalt: (_ spalte: CGFloat) -> Inhalt
     @State private var geblaettert = false
+
+    /// Erst wenn die neuen Zeilen ihren Platz haben, ans Ende rollen
+    private func zumEnde(_ rolle: ScrollViewProxy, weich: Bool) {
+        guard anker != nil else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(80))
+            withAnimation(weich ? .easeOut(duration: 0.25) : nil) { rolle.scrollTo("ende", anchor: .bottom) }
+        }
+    }
 
     var body: some View {
         GeometryReader { g in
             let spalte = max(0, min(g.size.width - 44, 600))
+            ScrollViewReader { rolle in
             ScrollView(.vertical) {
-                inhalt(spalte)
+                VStack(spacing: 0) {
+                    inhalt(spalte)
+                    Color.clear.frame(height: 1).id("ende")
+                }
                     .frame(width: spalte, alignment: .leading)
                     .padding(.top, 4)
                     .padding(.bottom, 20)
@@ -175,7 +190,13 @@ struct Bereich<Inhalt: View>: View {
             .background(GeometryReader { a in
                 Color.clear.preference(key: WandMeldungKey.self, value: WandMeldung(ausschnitt: a.frame(in: .global)))
             })
-            .onAppear { lage.rolle(0) }
+            .onAppear {
+                lage.rolle(0)
+                zumEnde(rolle, weich: false)
+            }
+            .onChange(of: anker) { zumEnde(rolle, weich: true) }
+            .onChange(of: g.size.height) { zumEnde(rolle, weich: true) }      // Tastatur auf oder zu
+            }
         }
     }
 }
