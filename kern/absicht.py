@@ -119,11 +119,32 @@ def lies_zeit(text: str, jetzt: datetime) -> tuple[datetime | None, datetime | N
             h = _zahl(m.group(1))
             if h is None or not 0 <= h < 24 or m.group(1).lower() in ("ein", "eine", "einer"):
                 continue
+            # Ohne „Uhr“ ist „um 2 Personen“ eine Menge: ein großes Wort danach zählt nur, wenn direkt vor „um“ der Tag steht
+            danach = rest[m.end():].lstrip()
+            if not m.group(0).lower().endswith("uhr") and danach[:1].isupper() \
+                    and not re.search(r"(heute|morgen|früh|abend|mittag|tag|woch)\s*$", rest[:m.start()], re.I):
+                continue
+            if re.match(r"(cent|personen|leute|stück)\b", danach, re.I):
+                continue
             if not m.group(1).isdigit() and 1 <= h < 7:
                 h += 12                                 # „um drei“ meint im Alltag 15 Uhr
             uhr = (h, 0)
             weg(m)
             break
+
+    # „um acht Uhr abends“, „um fünf Uhr morgens“: die Tageszeit entscheidet über Vor- oder Nachmittag
+    if uhr is not None:
+        m = re.search(r"\b(abends|nachmittags|nachts|morgens|vormittags|(?<=heute )(?:abend|nachmittag)|(?<=morgen )(?:abend|nachmittag|früh))\b", rest, re.I)
+        if m:
+            wort, h = m.group(1).lower(), uhr[0]
+            if wort.startswith(("abend", "nachmittag")) and h < 12:
+                h += 12
+            elif wort.startswith(("morgens", "vormittag", "früh")) and h >= 13:
+                h -= 12
+            elif wort == "nachts":
+                h = h - 12 if 13 <= h <= 17 else (h + 12 if 8 <= h < 12 else h)
+            uhr = (h, uhr[1])
+            weg(m)
 
     # heute / morgen / übermorgen
     for wort, plus in (("übermorgen", 2), ("morgen", 1), ("heute", 0)):

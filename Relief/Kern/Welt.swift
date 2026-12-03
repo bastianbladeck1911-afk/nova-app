@@ -130,7 +130,8 @@ final class Welt {
     var auftraege: [Auftrag] = []
     var gespraech: [Wortwechsel] = []
     /// Aufträge, die im Chat noch „läuft“ stehen haben: Eintrag, Wortlaut und was es vor dem Absenden schon gab
-    @ObservationIgnored private var imChat: [(eintrag: UUID, text: String, bekannt: Set<String>)] = []
+    @ObservationIgnored private var imChat: [(eintrag: UUID, text: String, bekannt: Set<String>, seit: Date, auftrag: String?)] = []
+    @ObservationIgnored private var vergeben: Set<String> = []      // jeder Auftrag gehört zu höchstens einem Chat-Eintrag
     var verbunden = false
     var hausHinweis: String? = nil
     var wetter = ""
@@ -276,6 +277,7 @@ final class Welt {
             return sage("In dieser Fassung bin ich nicht mit dem Nova-Server verbunden.")
         }
         gespraech.append(Wortwechsel(vonNova: true, text: "", wartet: true))
+        if !verbunden { await frische() }              // Kaltstart (etwa von der Uhr): erst wissen, was es schon gab
         let bekannt = Set(auftraege.map { $0.id })
         do {
             let a = try await Verbindung.schicke("eingabe", ["text": t, "quelle": quelle], als: KernAntwort.self, frist: 30)
@@ -292,7 +294,7 @@ final class Welt {
             default:
                 let kurz = sage(a.kurz ?? "läuft")
                 if kurz == "läuft", let eintrag = gespraech.last?.id {
-                    imChat.append((eintrag, String(t.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(160)), bekannt))
+                    imChat.append((eintrag, String(t.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(160)), bekannt, Date(), nil))
                 }
                 await frische()
                 meldeImChat()
@@ -305,11 +307,22 @@ final class Welt {
 
     /// Sobald ein Auftrag fertig ist oder nachfragt, steht das auch im Chat an der Stelle von „läuft“.
     private func meldeImChat() {
+        // Schnellbefehle legen keinen Auftrag an: was nach einer Minute keinen hat, wartet nicht weiter
+        imChat.removeAll { $0.auftrag == nil && Date().timeIntervalSince($0.seit) > 60 }
         for offen in imChat {
-            guard let a = auftraege.first(where: { a in
-                !offen.bekannt.contains(a.id) && !a.titel.isEmpty
-                    && (a.titel == offen.text || (a.titel.count >= 60 && offen.text.hasPrefix(a.titel.trimmingCharacters(in: CharacterSet(charactersIn: "… ")))))
-            }), let i = gespraech.firstIndex(where: { $0.id == offen.eintrag }) else { continue }
+            var kennung = offen.auftrag
+            if kennung == nil {
+                // Die Liste ist neueste zuerst: der älteste noch freie passende Auftrag gehört zum ältesten Eintrag
+                kennung = auftraege.last(where: { a in
+                    !offen.bekannt.contains(a.id) && !vergeben.contains(a.id) && !a.titel.isEmpty
+                        && (a.titel == offen.text || (a.titel.count >= 60 && offen.text.hasPrefix(a.titel.trimmingCharacters(in: CharacterSet(charactersIn: "… ")))))
+                })?.id
+                if let k = kennung, let n = imChat.firstIndex(where: { $0.eintrag == offen.eintrag }) {
+                    imChat[n].auftrag = k
+                    vergeben.insert(k)
+                }
+            }
+            guard let a = auftraege.first(where: { $0.id == kennung }), let i = gespraech.firstIndex(where: { $0.id == offen.eintrag }) else { continue }
             switch a.zustand {
             case .laeuft: continue
             case .frage:

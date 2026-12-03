@@ -93,6 +93,16 @@ class Uhrzeitworte(unittest.TestCase):
             a = erkenne(satz, MI, LAMPEN)
             self.assertEqual((a.wann.hour, a.titel), (stunde, titel), satz)
 
+    def test_tageszeit_entscheidet(self):
+        for satz, stunde in [("Erinnere mich morgen um acht Uhr abends an Test", 20), ("Erinnere mich morgen um 8 Uhr abends an Test", 20),
+                             ("Erinnere mich morgen um fünf Uhr morgens an Test", 5), ("Erinnere mich morgen um drei nachts an Test", 3),
+                             ("Erinnere mich morgen um 9 Anna anzurufen", 9)]:
+            self.assertEqual(erkenne(satz, MI, LAMPEN).wann.hour, stunde, satz)
+
+    def test_personen_und_cent_sind_keine_uhrzeit(self):
+        for satz in ("Erinnere mich morgen an das Meeting um 2 Personen zu laden", "Erinnere mich morgen den Preis um 20 Cent zu senken"):
+            self.assertEqual(erkenne(satz, MI, LAMPEN).wann.hour, 9, satz)
+
     def test_mengen_sind_keine_uhrzeit(self):
         a = erkenne("Erinnere mich morgen an die Erhöhung um 5 Prozent", MI, LAMPEN)
         self.assertEqual(a.wann.hour, 9)
