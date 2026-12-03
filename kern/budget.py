@@ -1,6 +1,7 @@
 """Kostenwächter für die Claude-API: harte Grenzen, bevor ein Aufruf hinausgeht.
 
-Freigegeben sind 100 € insgesamt; bis zu einer anderen Entscheidung gilt zusätzlich eine harte Grenze von 8 € je Monat.
+Basti 03.12.2026: Das Abo bringt 100 $ API-Guthaben je Monat; Nova darf davon 80 je Monat nutzen, 20 bleiben Reserve.
+Gebucht wird in Dollar (die Feldnamen `_eur` stammen von früher). Die Gesamtgrenze ist nur noch ein Fangnetz für ein Jahr.
 Der Kern ruft die API nur über `darf()` → Aufruf → `buche()`. Ohne hinterlegten Zugang ist die API ganz aus.
 """
 from __future__ import annotations
@@ -9,8 +10,8 @@ import json, threading
 from datetime import datetime
 from pathlib import Path
 
-GESAMT_EUR = 100.0
-MONAT_EUR = 8.0
+GESAMT_EUR = 960.0
+MONAT_EUR = 80.0
 
 
 class Budget:
