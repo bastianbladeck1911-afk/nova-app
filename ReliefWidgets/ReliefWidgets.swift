@@ -24,14 +24,15 @@ struct NovaArbeitLive: Widget {
                 .widgetURL(URL(string: "nova://auftrag/\(ctx.attributes.aid)"))
         } dynamicIsland: { ctx in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Fuge(s: ctx.state, breite: 44).padding(.leading, 6).padding(.top, 6) }
+                DynamicIslandExpandedRegion(.leading) { Fuge(s: ctx.state, breite: 44).padding(.leading, 12).padding(.top, 8) }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text(ctx.attributes.projekt).font(.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+                        .padding(.trailing, 12).padding(.top, 8)          // sonst schneidet die runde Ecke den Namen an
                 }
                 DynamicIslandExpandedRegion(.center) { Text(ctx.attributes.auftrag).font(.subheadline.weight(.bold)).lineLimit(1) }
                 DynamicIslandExpandedRegion(.bottom) {
                     Text(zeile(ctx.state)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.bottom, 4)
                 }
             } compactLeading: {
                 Fuge(s: ctx.state, breite: 30).padding(.leading, 3)
