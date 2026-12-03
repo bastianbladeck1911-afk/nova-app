@@ -13,10 +13,11 @@ final class Meldungen: NSObject, UNUserNotificationCenterDelegate {
     func starte() {
         let z = UNUserNotificationCenter.current()
         z.delegate = self
-        let ja = UNNotificationAction(identifier: "JA", title: "Ja", options: [])
-        let nein = UNNotificationAction(identifier: "NEIN", title: "Nein", options: [.destructive])
-        let frei = UNTextInputNotificationAction(identifier: "TEXT", title: "Antworten …", options: [], textInputButtonTitle: "Senden",
-                                                 textInputPlaceholder: "Deine Antwort an Nova")
+        // Antworten geben Aufträge frei: nur mit entsperrtem Gerät. Die Uhr am Handgelenk gilt als entsperrt.
+        let ja = UNNotificationAction(identifier: "JA", title: "Ja", options: [.authenticationRequired])
+        let nein = UNNotificationAction(identifier: "NEIN", title: "Nein", options: [.authenticationRequired, .destructive])
+        let frei = UNTextInputNotificationAction(identifier: "TEXT", title: "Antworten …", options: [.authenticationRequired],
+                                                 textInputButtonTitle: "Senden", textInputPlaceholder: "Deine Antwort an Nova")
         z.setNotificationCategories([
             UNNotificationCategory(identifier: "FRAGE_JA_NEIN", actions: [ja, nein, frei], intentIdentifiers: []),
             UNNotificationCategory(identifier: "FRAGE", actions: [frei], intentIdentifiers: []),
@@ -55,8 +56,10 @@ final class Meldungen: NSObject, UNUserNotificationCenterDelegate {
 
     // Getippt oder per Knopf geantwortet
     func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive antwort: UNNotificationResponse) async {
-        let info = antwort.notification.request.content.userInfo
-        let pid = info["pid"] as? String ?? "", aid = info["aid"] as? String ?? ""
+        let inhalt = antwort.notification.request.content
+        let info = inhalt.userInfo
+        // Ohne Projekt und Auftrag geht nichts weiter – es gibt keine Vorgabewerte
+        guard let pid = info["pid"] as? String, !pid.isEmpty, let aid = info["aid"] as? String, !aid.isEmpty else { return }
         var text: String?
         switch antwort.actionIdentifier {
         case "JA": text = (info["optionen"] as? [String])?.first { $0.lowercased().hasPrefix("ja") } ?? "Ja"
@@ -64,13 +67,36 @@ final class Meldungen: NSObject, UNUserNotificationCenterDelegate {
         case "TEXT": text = (antwort as? UNTextInputNotificationResponse)?.userText
         default: break
         }
-        if let text, !text.isEmpty, !pid.isEmpty {
-            _ = try? await Verbindung.schicke("antwort", ["pid": pid, "text": text, "quelle": "mitteilung"], als: KernOk.self)
+        if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            // Die Antwort gilt genau für die Frage aus dieser Meldung; ist sie nicht mehr offen, lehnt der Kern ab
+            let daten: [String: Any] = ["pid": pid, "aid": aid, "frage_id": FragenID.bilde(aid: aid, text: inhalt.body), "text": text, "quelle": "mitteilung"]
+            if (try? await Verbindung.schicke("antwort", daten, als: KernOk.self)) != nil { entferne(aid: aid) }
             if let f = beiAntwort { DispatchQueue.main.async { f() } }
-        } else if !aid.isEmpty {
+        } else if antwort.actionIdentifier == UNNotificationDefaultActionIdentifier {
             await MainActor.run {
                 if let beiTipp { beiTipp(aid) } else { wartend = aid }
             }
+        }
+    }
+
+    /// Beantwortete Meldungen verschwinden – auf dem Sperrbildschirm und auf der Uhr.
+    func entferne(aid: String) {
+        let z = UNUserNotificationCenter.current()
+        z.getDeliveredNotifications { liste in
+            let weg = liste.filter { $0.request.content.userInfo["aid"] as? String == aid }.map { $0.request.identifier }
+            if !weg.isEmpty { z.removeDeliveredNotifications(withIdentifiers: weg) }
+        }
+    }
+
+    /// Meldungen mit Antwort-Knöpfen bleiben nur stehen, solange ihre Frage offen ist.
+    func raeumeAuf(offen: Set<String>) {
+        let z = UNUserNotificationCenter.current()
+        z.getDeliveredNotifications { liste in
+            let weg = liste.filter { n in
+                guard n.request.content.categoryIdentifier.hasPrefix("FRAGE"), let aid = n.request.content.userInfo["aid"] as? String else { return false }
+                return !offen.contains(aid)
+            }.map { $0.request.identifier }
+            if !weg.isEmpty { z.removeDeliveredNotifications(withIdentifiers: weg) }
         }
     }
 }

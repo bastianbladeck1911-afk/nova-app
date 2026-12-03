@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Verbindung zum Butler-Kern auf dem Nova-Server. Die Adresse steht nie im Code: sie kommt beim Bauen in die Info.plist.
@@ -164,6 +165,7 @@ struct KernAuftrag: Decodable {
     var stand: String?
     var ergebnis: String?
     var frage: KernFrage?
+    var frage_id: String?
     var prozent: Int
     var rest_sekunden: Int?
 }
@@ -181,4 +183,14 @@ struct KernAntwort: Decodable {
 struct KernOk: Decodable {
     var ok: Bool?
     var ms: Int?
+}
+
+/// Eindeutige Kennung einer Rückfrage – genauso gebildet wie im Kern (`fragen_id`), auch aus dem Text einer Mitteilung.
+enum FragenID {
+    static func bilde(aid: String, text: String) -> String {
+        let gekuerzt = String(String.UnicodeScalarView(text.unicodeScalars.prefix(300)))
+        return SHA256.hash(data: Data((aid + "|" + gekuerzt).utf8)).map { String(format: "%02x", $0) }.joined().prefix(16).description
+    }
+    /// Prüfwert, der auch im Test des Kerns steht: rechnen beide Seiten gleich?
+    static var stimmt: Bool { bilde(aid: "0123456789", text: "Darf ich buchen?") == "66f1b44bf80ed180" }
 }

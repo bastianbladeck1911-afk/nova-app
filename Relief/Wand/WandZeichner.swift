@@ -187,7 +187,7 @@ final class WandZeichner: NSObject, MTKViewDelegate {
         flaeche.present()
 
         bilder += 1
-        if bilder == 3 && !gemeldet { gemeldet = true; WandZeichner.melde("Wand gezeichnet \(W)x\(H), gebacken \(stand.breite)x\(stand.hoehe), Lichter \(anzahl), \(geraet.name)") }
+        if bilder == 3 && !gemeldet { gemeldet = true; WandZeichner.melde("Wand gezeichnet \(W)x\(H), gebacken \(stand.breite)x\(stand.hoehe), Lichter \(anzahl), \(geraet.name), Fragen-ID \(FragenID.stimmt ? "stimmt" : "FALSCH")") }
         if !bewegt && bilder > 3 { view.isPaused = true }
     }
 

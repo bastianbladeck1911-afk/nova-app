@@ -46,6 +46,8 @@ struct Szene: Identifiable {
 }
 
 struct Rueckfrage: Equatable {
+    /// Kennung genau dieser Frage; eine Antwort gilt nur für sie
+    var id: String
     var text: String
     var optionen: [String]
 }
@@ -239,7 +241,9 @@ final class Welt {
     }
     var wartetAufDich: Bool { auftraege.contains { $0.zustand == .frage } }
 
+    /// Die Antwort gilt genau für diese Frage. Ist sie inzwischen nicht mehr offen, lehnt der Kern ab und die Ansicht zeigt den wahren Stand.
     func beantworte(_ auftrag: Auftrag, mit text: String) {
+        guard let frage = auftrag.frage, !frage.id.isEmpty, !auftrag.pid.isEmpty else { return }
         if let i = auftraege.firstIndex(where: { $0.id == auftrag.id }) {
             auftraege[i].zustand = .laeuft
             auftraege[i].frage = nil
@@ -247,7 +251,13 @@ final class Welt {
         }
         guard !beispiel else { return }
         Task {
-            _ = try? await Verbindung.schicke("antwort", ["pid": auftrag.pid, "text": text, "quelle": "mitteilung"], als: KernOk.self)
+            do {
+                _ = try await Verbindung.schicke("antwort", ["pid": auftrag.pid, "aid": auftrag.id, "frage_id": frage.id, "text": text, "quelle": "app"], als: KernOk.self)
+                Meldungen.shared.entferne(aid: auftrag.id)
+            } catch {
+                hausHinweis = nil
+                gespraech.append(Wortwechsel(vonNova: true, text: (error as? LocalizedError)?.errorDescription ?? "Die Antwort ist nicht angekommen."))
+            }
             await frische()
         }
     }
@@ -403,9 +413,11 @@ final class Welt {
             let z: Auftrag.Zustand = a.status == "wartet" ? .frage : a.status == "laeuft" ? .laeuft : a.status == "fehler" ? .fehler : .fertig
             return Auftrag(id: a.id, pid: a.pid ?? "", titel: a.titel ?? "Auftrag", anteil: Double(a.prozent) / 100, zustand: z,
                            stand: a.stand ?? "", ergebnis: a.ergebnis ?? "",
-                           frage: a.frage.map { Rueckfrage(text: $0.text, optionen: $0.optionen) }, restSekunden: a.rest_sekunden)
+                           frage: a.frage.flatMap { f in a.frage_id.map { Rueckfrage(id: $0, text: f.text, optionen: f.optionen) } },
+                           restSekunden: a.rest_sekunden)
         }
         Live.shared.gleiche(auftraege)
+        Meldungen.shared.raeumeAuf(offen: Set(auftraege.filter { $0.zustand == .frage }.map { $0.id }))
     }
 
     /// „Wohnen Decke“ im Raum Wohnen heißt auf der Kachel nur „Decke“.
@@ -456,7 +468,7 @@ final class Welt {
         auftraege = [
             Auftrag(id: "1", pid: "reise", titel: "Zugverbindung nach Hamburg", anteil: 0.62, zustand: .laeuft, stand: "Sitzplätze prüfen", restSekunden: 240),
             Auftrag(id: "2", pid: "auto", titel: "Winterreifen vergleichen", anteil: 0.75, zustand: .frage,
-                    frage: Rueckfrage(text: "Drei Angebote gefunden. Darf es bis 600 € kosten?", optionen: ["Ja, bis 600 €", "Lieber günstiger"])),
+                    frage: Rueckfrage(id: "beispiel", text: "Drei Angebote gefunden. Darf es bis 600 € kosten?", optionen: ["Ja, bis 600 €", "Lieber günstiger"])),
         ]
         wetter = "4°. Trocken bis 16 Uhr, danach Regen. Pack fürs Training die Jacke ein."
         verbunden = true

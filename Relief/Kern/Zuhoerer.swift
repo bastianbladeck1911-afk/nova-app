@@ -21,27 +21,41 @@ final class Zuhoerer {
     @ObservationIgnored private var fertig: ((String?) -> Void)?
     @ObservationIgnored private var rohPegel: Float = 0
 
+    @ObservationIgnored private var sitzung = 0                 // jede Aufnahme hat eine Nummer; Altes darf Neues nie starten
+    @ObservationIgnored private var startAufgabe: Task<Void, Never>?
+
     /// Beginnt zuzuhören. `fertig` bekommt den Text – oder nil, wenn nichts verstanden oder abgebrochen wurde.
     func starte(fertig: @escaping (String?) -> Void) {
         guard !hoert else { return }
+        sitzung += 1
+        let meine = sitzung
         self.fertig = fertig
         text = ""
         hinweis = nil
         hoert = true
-        Task {
-            guard await erlaubt() else {
+        startAufgabe?.cancel()
+        startAufgabe = Task {
+            let ok = await erlaubt()
+            // Während der Frage nach der Erlaubnis kann abgebrochen worden sein: dann nie das Mikrofon öffnen
+            guard gilt(meine) else { return }
+            guard ok else {
                 hinweis = "Bitte Mikrofon und Spracherkennung erlauben"
                 try? await Task.sleep(for: .seconds(2.5))
-                beende(senden: false)
+                if gilt(meine) { beende(senden: false) }
                 return
             }
-            do { try beginne() } catch {
+            do { try beginne(meine) } catch {
+                raeumeAudioAuf()
+                guard gilt(meine) else { return }
                 hinweis = "Das Mikrofon ließ sich nicht starten"
                 try? await Task.sleep(for: .seconds(2))
-                beende(senden: false)
+                if gilt(meine) { beende(senden: false) }
             }
         }
     }
+
+    /// Gehört diese Nummer noch zur laufenden Aufnahme?
+    func gilt(_ nummer: Int) -> Bool { hoert && nummer == sitzung && !Task.isCancelled }
 
     private func erlaubt() async -> Bool {
         let sprache = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
@@ -51,7 +65,7 @@ final class Zuhoerer {
         return await AVAudioApplication.requestRecordPermission()
     }
 
-    private func beginne() throws {
+    private func beginne(_ meine: Int) throws {
         guard let erkenner = SFSpeechRecognizer(locale: Locale(identifier: "de-DE")), erkenner.isAvailable else {
             throw NSError(domain: "Nova", code: 1)
         }
@@ -74,14 +88,14 @@ final class Zuhoerer {
         letzteAenderung = Date()
         aufgabe = Zuhoerer.erkenne(erkenner, a) { [weak self] neu, ende in
             Task { @MainActor in
-                guard let self, self.hoert else { return }
+                guard let self, self.hoert, self.sitzung == meine else { return }
                 if let neu, neu != self.text { self.text = neu; self.letzteAenderung = Date() }
                 if ende { self.beende(senden: true) }
             }
         }
         takt = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.hoert else { return }
+                guard let self, self.hoert, self.sitzung == meine else { return }
                 self.pegel += (self.rohPegel - self.pegel) * 0.5
                 let still = Date().timeIntervalSince(self.letzteAenderung)
                 if !self.text.isEmpty, still > 1.6 { self.beende(senden: true) }              // fertig gesprochen
@@ -111,10 +125,22 @@ final class Zuhoerer {
         }
     }
 
-    /// Taste noch einmal gedrückt (senden) oder „Abbrechen“.
+    /// Taste noch einmal gedrückt (senden) oder „Abbrechen“. Räumt das Mikrofon in jedem Fall auf.
     func beende(senden: Bool) {
-        guard hoert else { return }
+        let lief = hoert
         hoert = false
+        sitzung += 1                                            // alles, was noch unterwegs ist, gehört ab jetzt zu einer alten Aufnahme
+        startAufgabe?.cancel()
+        startAufgabe = nil
+        raeumeAudioAuf()
+        let ergebnis = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let melden = fertig
+        fertig = nil
+        if lief { melden?(senden && !ergebnis.isEmpty ? ergebnis : nil) }
+    }
+
+    /// Mikrofon und Erkennung schließen – darf beliebig oft laufen.
+    private func raeumeAudioAuf() {
         takt?.invalidate()
         takt = nil
         if motor.isRunning { motor.stop() }
@@ -126,9 +152,5 @@ final class Zuhoerer {
         pegel = 0
         rohPegel = 0
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        let ergebnis = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let melden = fertig
-        fertig = nil
-        melden?(senden && !ergebnis.isEmpty ? ergebnis : nil)
     }
 }

@@ -4,7 +4,7 @@
   GET  /kern/stand[?kenne=<marke>]   Zuhause, Aufträge, Kosten. Mit `kenne` wartet die Antwort bis zu 20 s auf eine Änderung.
   POST /kern/eingabe                 {"text", "quelle"} → Absicht erkennen und ausführen oder ans Gerät zurückgeben
   POST /kern/schalten                {"id", "aktion", "wert"} → Sperre prüfen, dann schalten
-  POST /kern/antwort                 {"pid", "text", "quelle"} → Antwort auf eine Rückfrage
+  POST /kern/antwort                 {"pid", "aid", "frage_id", "text", "quelle"} → Antwort auf genau diese offene Rückfrage
   POST /kern/geraet, /kern/live      Anmeldung für Mitteilungen und Live-Aktivität
   POST /kern/frage                   {"text"} → Antwort als Ereignisstrom
   GET  /kern/wartung                 Funde aus der Wartung (vorerst immer leer)
@@ -295,7 +295,46 @@ class Fortschritt:
             rest = None if status == "wartet" else max(10, int(ueblich - lauf)) if lauf < ueblich else 30
         return {"id": aid, "pid": a.get("pid"), "projekt": a.get("name"), "titel": a.get("auftrag"), "status": status,
                 "stand": a.get("stand") or "", "ergebnis": a.get("ergebnis") or "", "frage": a.get("frage"),
+                "frage_id": fragen_id(aid, a["frage"]["text"]) if status == "wartet" and isinstance(a.get("frage"), dict)
+                and isinstance(a["frage"].get("text"), str) else None,
                 "prozent": prozent, "rest_sekunden": rest, "rest_geschaetzt": True, "beginn": a.get("beginn")}
+
+
+# ---------------------------------------------------------------- Antworten gehören zu genau einer offenen Frage
+
+def fragen_id(aid: str, fragetext: str) -> str:
+    """Eindeutige Kennung einer Rückfrage. Die App bildet sie genauso (auch aus dem Text einer Mitteilung, der auf 300 Zeichen gekürzt ist)."""
+    return hashlib.sha256((aid + "|" + fragetext[:300]).encode("utf-8")).hexdigest()[:16]
+
+
+class AntwortAbgelehnt(Exception):
+    pass
+
+
+def pruefe_antwort(a: dict, auftraege: list, beantwortet: set) -> dict:
+    """Prüft eine Antwort gegen die offenen Aufträge. Fehlt etwas oder ist die Frage nicht mehr offen: ablehnen – nie raten."""
+    pid, aid, fid, text = a.get("pid"), a.get("aid"), a.get("frage_id"), a.get("text")
+    if not isinstance(pid, str) or not re.fullmatch(r"[a-z0-9-]{1,40}", pid):
+        raise AntwortAbgelehnt("Projekt fehlt")
+    if not isinstance(aid, str) or not re.fullmatch(r"[0-9a-f]{10}", aid):
+        raise AntwortAbgelehnt("Auftrag fehlt")
+    if not isinstance(fid, str) or not re.fullmatch(r"[0-9a-f]{16}", fid):
+        raise AntwortAbgelehnt("Frage fehlt")
+    if not isinstance(text, str) or not text.strip():
+        raise AntwortAbgelehnt("Antwort leer")
+    if fid in beantwortet:
+        raise AntwortAbgelehnt("Diese Frage ist schon beantwortet")
+    auftrag = next((x for x in auftraege if isinstance(x, dict) and x.get("id") == aid), None)
+    frage = (auftrag or {}).get("frage")
+    if not auftrag or auftrag.get("status") != "wartet" or not isinstance(frage, dict) or not isinstance(frage.get("text"), str):
+        raise AntwortAbgelehnt("Diese Frage ist nicht mehr offen")
+    if auftrag.get("pid") != pid or fragen_id(aid, frage["text"]) != fid:
+        raise AntwortAbgelehnt("Die Antwort passt nicht zu dieser Frage")
+    return {"pid": pid, "text": " ".join(text.split())[:2000]}
+
+
+BEANTWORTET: set = set()
+ANTWORT_SCHLOSS = threading.Lock()
 
 
 # ---------------------------------------------------------------- Zugang (wie beim Nova-Dienst: nur freigegebene Tailnet-Geräte)
@@ -480,11 +519,21 @@ class Behandler(http.server.BaseHTTPRequestHandler):
                     return self._sende(400, {"fehler": "Eingabe leer"})
                 return self._sende(200, eingabe(text, str(a.get("quelle", "app"))[:10]))
             if weg == "/kern/antwort":
-                pid = str(a.get("pid", ""))
-                if not re.fullmatch(r"[a-z0-9-]{1,40}", pid):
-                    return self._sende(400, {"fehler": "Projekt fehlt"})
-                status, d = nova("POST", f"/api/projekte/{pid}/antwort", {"text": str(a.get("text", ""))[:2000], "quelle": str(a.get("quelle", "mitteilung"))})
-                return self._sende(status, d or {"ok": status == 202})
+                with ANTWORT_SCHLOSS:                           # zwei gleichzeitige Antworten auf dieselbe Frage: nur die erste gilt
+                    status, d = nova("GET", "/api/auftraege", warten=5)
+                    if status != 200:
+                        return self._sende(502, {"fehler": "Das hat gerade nicht geklappt."})
+                    try:
+                        gut = pruefe_antwort(a, (d or {}).get("auftraege") or [], BEANTWORTET)
+                    except AntwortAbgelehnt as f:
+                        protokoll("antwort abgelehnt")
+                        return self._sende(409, {"fehler": str(f)})
+                    quelle = str(a.get("quelle", "mitteilung"))[:12]
+                    status, d = nova("POST", f"/api/projekte/{gut['pid']}/antwort", {"text": gut["text"], "quelle": quelle})
+                    if status in (200, 202):
+                        BEANTWORTET.add(a["frage_id"])
+                protokoll("antwort", quelle, status)
+                return self._sende(200 if status in (200, 202) else status, d or {"ok": status in (200, 202)})
             if weg in ("/kern/geraet", "/kern/live"):
                 status, d = nova("POST", "/api" + weg[5:], a)
                 return self._sende(status, d or {})
