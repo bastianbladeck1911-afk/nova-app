@@ -89,12 +89,13 @@ final class Meldungen: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Meldungen mit Antwort-Knöpfen bleiben nur stehen, solange ihre Frage offen ist.
-    func raeumeAuf(offen: Set<String>) {
+    /// `vor`: Beginn des Abrufs, aus dem `offen` stammt – später zugestellte Meldungen bleiben unangetastet.
+    func raeumeAuf(offen: Set<String>, vor: Date) {
         let z = UNUserNotificationCenter.current()
         z.getDeliveredNotifications { liste in
             let weg = liste.filter { n in
                 guard n.request.content.categoryIdentifier.hasPrefix("FRAGE"), let aid = n.request.content.userInfo["aid"] as? String else { return false }
-                return !offen.contains(aid)
+                return n.date < vor && !offen.contains(aid)
             }.map { $0.request.identifier }
             if !weg.isEmpty { z.removeDeliveredNotifications(withIdentifiers: weg) }
         }

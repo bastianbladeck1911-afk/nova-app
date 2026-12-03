@@ -2,7 +2,7 @@ import sys, unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from kern import AntwortAbgelehnt, fragen_id, pruefe_antwort  # noqa: E402
+from kern import AntwortAbgelehnt, fragen_id, lies_auftraege, pruefe_antwort  # noqa: E402
 
 AID = "0123456789"
 FRAGE = "Drei Angebote gefunden. Darf es bis 600 € kosten?"
@@ -50,10 +50,37 @@ class AntwortTest(unittest.TestCase):
         with self.assertRaises(AntwortAbgelehnt):                                   # Frage eines anderen Auftrags
             pruefe_antwort(antwort(frage_id=fragen_id("aaaaaaaaaa", FRAGE)), OFFEN, set())
 
+    def test_mehrere_wartende_im_selben_projekt(self):
+        zweite = {"id": "aaaaaaaaaa", "pid": "auto", "status": "wartet", "frage": {"text": "Und der Termin?"}}
+        with self.assertRaises(AntwortAbgelehnt):
+            pruefe_antwort(antwort(), OFFEN + [zweite], set())
+        andere = dict(zweite, pid="reise")                                          # wartet in einem anderen Projekt: stört nicht
+        self.assertEqual(pruefe_antwort(antwort(), OFFEN + [andere], set())["pid"], "auto")
+        fertig = dict(zweite, status="erledigt")
+        self.assertEqual(pruefe_antwort(antwort(), OFFEN + [fertig], set())["pid"], "auto")
+
     def test_nur_einmal(self):
         erledigt = {fragen_id(AID, FRAGE)}
         with self.assertRaises(AntwortAbgelehnt):
             pruefe_antwort(antwort(), OFFEN, erledigt)
+
+
+class AuftraegeLesen(unittest.TestCase):
+    def test_fehler_wird_ausdruecklich_gemeldet(self):
+        def kaputt():
+            raise OSError("keine Verbindung")
+        for hole in (kaputt, lambda: (502, None), lambda: (200, None), lambda: (200, {"auftraege": None}), lambda: (200, [])):
+            liste, fehler = lies_auftraege(hole)
+            self.assertEqual(liste, [])
+            self.assertTrue(fehler)
+
+    def test_leer_ohne_fehler_heisst_nichts_offen(self):
+        self.assertEqual(lies_auftraege(lambda: (200, {"auftraege": []})), ([], None))
+
+    def test_liste_kommt_durch(self):
+        liste, fehler = lies_auftraege(lambda: (200, {"auftraege": [dict(OFFEN[0])]}))
+        self.assertIsNone(fehler)
+        self.assertEqual(liste[0]["id"], AID)
 
 
 if __name__ == "__main__":

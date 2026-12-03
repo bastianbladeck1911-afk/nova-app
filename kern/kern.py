@@ -83,7 +83,7 @@ def nova(methode: str, pfad: str, daten=None, warten: float = 15):
     v = http.client.HTTPConnection("127.0.0.1", NOVA_PORT, timeout=warten)
     try:
         koerper = json.dumps(daten).encode() if daten is not None else None
-        v.request(methode, pfad, body=koerper, headers={"Content-Type": "application/json", "Host": f"127.0.0.1:{NOVA_PORT}"})
+        v.request(methode, pfad, body=koerper, headers={"Content-Type": "application/json", "Host": f"127.0.0.1:{NOVA_PORT}", "X-Nova": "1"})
         a = v.getresponse()
         roh = a.read()
         return a.status, (json.loads(roh) if roh else None)
@@ -330,6 +330,10 @@ def pruefe_antwort(a: dict, auftraege: list, beantwortet: set) -> dict:
         raise AntwortAbgelehnt("Diese Frage ist nicht mehr offen")
     if auftrag.get("pid") != pid or fragen_id(aid, frage["text"]) != fid:
         raise AntwortAbgelehnt("Die Antwort passt nicht zu dieser Frage")
+    # Der Nova-Dienst nimmt Antworten bisher nur je Projekt an. Warten dort mehrere Fragen, wäre die Zuordnung nicht sicher: ablehnen.
+    wartend = [x for x in auftraege if isinstance(x, dict) and x.get("pid") == pid and x.get("status") == "wartet"]
+    if len(wartend) != 1:
+        raise AntwortAbgelehnt("In diesem Projekt warten mehrere Fragen – bitte im Chat beantworten")
     return {"pid": pid, "text": " ".join(text.split())[:2000]}
 
 
@@ -398,6 +402,18 @@ BUDGET: Budget | None = None
 _aktiv = {"zeit": 0.0}
 
 
+def lies_auftraege(hole=None) -> tuple[list, str | None]:
+    """Aufträge vom Nova-Dienst. Ein Fehler wird ausdrücklich gemeldet – eine leere Liste heißt nur dann „nichts offen“, wenn kein Fehler dabei steht."""
+    try:
+        status, d = (hole or (lambda: nova("GET", "/api/auftraege", warten=5)))()
+        if status != 200 or not isinstance(d, dict) or not isinstance(d.get("auftraege"), list):
+            return [], "Aufträge sind gerade nicht lesbar."
+        return [FORTSCHRITT.ergaenze(a) if FORTSCHRITT else a for a in d["auftraege"]], None
+    except Exception as f:
+        protokoll("stand: Aufträge", type(f).__name__)
+        return [], "Aufträge sind gerade nicht lesbar."
+
+
 def stand() -> dict:
     _aktiv["zeit"] = time.time()
     try:
@@ -406,16 +422,11 @@ def stand() -> dict:
     except Exception as f:
         haus, haus_fehler = ZUHAUSE.sicht(), "Home Assistant ist gerade nicht erreichbar."
         protokoll("stand: Zuhause", type(f).__name__)
-    auftraege = []
-    try:
-        status, d = nova("GET", "/api/auftraege", warten=5)
-        if status == 200 and FORTSCHRITT:
-            auftraege = [FORTSCHRITT.ergaenze(a) for a in d.get("auftraege") or []]
-    except Exception as f:
-        protokoll("stand: Aufträge", type(f).__name__)
-    inhalt = {"haus": haus, "haus_fehler": haus_fehler, "auftraege": auftraege, "kosten": BUDGET.stand() if BUDGET else None}
+    auftraege, auftraege_fehler = lies_auftraege()
+    inhalt = {"haus": haus, "haus_fehler": haus_fehler, "auftraege": auftraege, "auftraege_fehler": auftraege_fehler,
+              "kosten": BUDGET.stand() if BUDGET else None}
     # Prozent und Restzeit ändern sich laufend; die Marke soll nur bei echten Änderungen wechseln
-    fest = {"haus": haus, "f": haus_fehler, "a": [(a["id"], a["status"], a["stand"], a["prozent"] // 5) for a in auftraege]}
+    fest = {"haus": haus, "f": haus_fehler, "af": auftraege_fehler, "a": [(a["id"], a["status"], a["stand"], a["prozent"] // 5) for a in auftraege]}
     inhalt["marke"] = hashlib.sha256(json.dumps(fest, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
     return inhalt
 
@@ -505,6 +516,10 @@ class Behandler(http.server.BaseHTTPRequestHandler):
         if not erlaubt:
             return self._sende(403, {"fehler": "Dieses Gerät ist nicht freigegeben."})
         weg = urllib.parse.urlsplit(self.path).path
+        # Schreibzugriffe nur von der App selbst: eine fremde Webseite im Browser kann diesen Kopf nicht setzen
+        herkunft = self.headers.get("Origin")
+        if self.headers.get("X-Nova") != "1" or (herkunft and urllib.parse.urlsplit(herkunft).netloc != self.headers.get("Host")):
+            return self._sende(403, {"fehler": "Fremde Herkunft"})
         try:
             a = self._koerper()
             if weg == "/kern/schalten":
@@ -529,7 +544,8 @@ class Behandler(http.server.BaseHTTPRequestHandler):
                         protokoll("antwort abgelehnt")
                         return self._sende(409, {"fehler": str(f)})
                     quelle = str(a.get("quelle", "mitteilung"))[:12]
-                    status, d = nova("POST", f"/api/projekte/{gut['pid']}/antwort", {"text": gut["text"], "quelle": quelle})
+                    status, d = nova("POST", f"/api/projekte/{gut['pid']}/antwort",
+                                     {"text": gut["text"], "quelle": quelle, "aid": a["aid"], "frage_id": a["frage_id"]})
                     if status in (200, 202):
                         BEANTWORTET.add(a["frage_id"])
                 protokoll("antwort", quelle, status)
@@ -553,7 +569,7 @@ class Behandler(http.server.BaseHTTPRequestHandler):
         v = http.client.HTTPConnection("127.0.0.1", NOVA_PORT, timeout=180)
         try:
             v.request("POST", "/api/frag", body=json.dumps({"text": text}).encode(),
-                      headers={"Content-Type": "application/json", "Host": f"127.0.0.1:{NOVA_PORT}"})
+                      headers={"Content-Type": "application/json", "Host": f"127.0.0.1:{NOVA_PORT}", "X-Nova": "1"})
             antwort = v.getresponse()
             if antwort.status != 200:
                 roh = antwort.read()

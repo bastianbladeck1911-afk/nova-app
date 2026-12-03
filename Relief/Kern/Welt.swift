@@ -350,8 +350,9 @@ final class Welt {
             await ladeKalender()
             while !Task.isCancelled {
                 do {
+                    let begonnen = Date()
                     let s = try await Verbindung.hole("stand" + (marke.isEmpty ? "" : "?kenne=" + marke), als: KernStand.self, frist: 35)
-                    uebernimm(s)
+                    uebernimm(s, begonnen: begonnen)
                 } catch {
                     if Task.isCancelled { break }
                     verbunden = false
@@ -368,11 +369,12 @@ final class Welt {
     }
 
     func frische() async {
+        let begonnen = Date()
         guard !beispiel, let s = try? await Verbindung.hole("stand", als: KernStand.self) else { return }
-        uebernimm(s)
+        uebernimm(s, begonnen: begonnen)
     }
 
-    private func uebernimm(_ s: KernStand) {
+    private func uebernimm(_ s: KernStand, begonnen: Date) {
         verbunden = true
         marke = s.marke
         hausHinweis = s.haus_fehler
@@ -409,6 +411,8 @@ final class Welt {
         }
         raeume = neu
         szenen = s.haus.szenen.prefix(6).map { Szene(id: $0.id, name: $0.name ?? "Szene", gilt: $0.id == s.haus.letzte_szene) }
+        // Waren die Aufträge nicht lesbar, bleibt die alte Liste stehen – und keine Meldung wird weggeräumt
+        guard s.auftraege_fehler == nil else { return }
         auftraege = s.auftraege.map { a in
             let z: Auftrag.Zustand = a.status == "wartet" ? .frage : a.status == "laeuft" ? .laeuft : a.status == "fehler" ? .fehler : .fertig
             return Auftrag(id: a.id, pid: a.pid ?? "", titel: a.titel ?? "Auftrag", anteil: Double(a.prozent) / 100, zustand: z,
@@ -417,7 +421,8 @@ final class Welt {
                            restSekunden: a.rest_sekunden)
         }
         Live.shared.gleiche(auftraege)
-        Meldungen.shared.raeumeAuf(offen: Set(auftraege.filter { $0.zustand == .frage }.map { $0.id }))
+        // Nur Meldungen, die schon vor diesem Abruf da waren: eine ganz neue Rückfrage kennt dieser Stand vielleicht noch nicht
+        Meldungen.shared.raeumeAuf(offen: Set(auftraege.filter { $0.zustand == .frage }.map { $0.id }), vor: begonnen)
     }
 
     /// „Wohnen Decke“ im Raum Wohnen heißt auf der Kachel nur „Decke“.

@@ -31,6 +31,7 @@ enum Verbindung {
         if let daten {
             r.httpMethod = "POST"
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.setValue("1", forHTTPHeaderField: "X-Nova")       // Schreibzugriffe nimmt der Kern nur von der App an
             r.httpBody = try JSONSerialization.data(withJSONObject: daten)
         }
         return r
@@ -83,6 +84,8 @@ struct KernStand: Decodable {
     var haus: KernHaus
     var haus_fehler: String?
     var auftraege: [KernAuftrag]
+    /// Gesetzt, wenn die Aufträge nicht lesbar waren: dann sagt die leere Liste nichts aus
+    var auftraege_fehler: String?
     var marke: String
 }
 
