@@ -129,6 +129,8 @@ final class Welt {
     var szenen: [Szene] = []
     var auftraege: [Auftrag] = []
     var gespraech: [Wortwechsel] = []
+    /// Aufträge, die im Chat noch „läuft“ stehen haben: Eintrag, Wortlaut und was es vor dem Absenden schon gab
+    @ObservationIgnored private var imChat: [(eintrag: UUID, text: String, bekannt: Set<String>)] = []
     var verbunden = false
     var hausHinweis: String? = nil
     var wetter = ""
@@ -274,6 +276,7 @@ final class Welt {
             return sage("In dieser Fassung bin ich nicht mit dem Nova-Server verbunden.")
         }
         gespraech.append(Wortwechsel(vonNova: true, text: "", wartet: true))
+        let bekannt = Set(auftraege.map { $0.id })
         do {
             let a = try await Verbindung.schicke("eingabe", ["text": t, "quelle": quelle], als: KernAntwort.self, frist: 30)
             switch a.art {
@@ -287,11 +290,34 @@ final class Welt {
                 }
                 return sage(antwort.isEmpty ? "Dazu habe ich gerade keine Antwort." : antwort)
             default:
+                let kurz = sage(a.kurz ?? "läuft")
+                if kurz == "läuft", let eintrag = gespraech.last?.id {
+                    imChat.append((eintrag, String(t.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(160)), bekannt))
+                }
                 await frische()
-                return sage(a.kurz ?? "läuft")
+                meldeImChat()
+                return kurz
             }
         } catch {
             return sage((error as? LocalizedError)?.errorDescription ?? "Ich erreiche den Nova-Server gerade nicht.")
+        }
+    }
+
+    /// Sobald ein Auftrag fertig ist oder nachfragt, steht das auch im Chat an der Stelle von „läuft“.
+    private func meldeImChat() {
+        for offen in imChat {
+            guard let a = auftraege.first(where: { a in
+                !offen.bekannt.contains(a.id) && !a.titel.isEmpty
+                    && (a.titel == offen.text || (a.titel.count >= 60 && offen.text.hasPrefix(a.titel.trimmingCharacters(in: CharacterSet(charactersIn: "… ")))))
+            }), let i = gespraech.firstIndex(where: { $0.id == offen.eintrag }) else { continue }
+            switch a.zustand {
+            case .laeuft: continue
+            case .frage:
+                gespraech[i].text = a.frage.map { "Rückfrage: " + $0.text } ?? "Ich habe eine Rückfrage."
+            case .fertig, .fehler:
+                gespraech[i].text = a.ergebnis.isEmpty ? (a.zustand == .fehler ? "Das hat nicht geklappt." : "Fertig.") : a.ergebnis
+                imChat.removeAll { $0.eintrag == offen.eintrag }
+            }
         }
     }
 
@@ -422,6 +448,7 @@ final class Welt {
                            restSekunden: a.rest_sekunden)
         }
         Live.shared.gleiche(auftraege)
+        meldeImChat()
         // Nur Meldungen, die schon vor diesem Abruf da waren: eine ganz neue Rückfrage kennt dieser Stand vielleicht noch nicht
         Meldungen.shared.raeumeAuf(offen: Set(auftraege.filter { $0.zustand == .frage }.map { $0.id }), vor: begonnen)
     }

@@ -48,7 +48,7 @@ struct AuftraegeAnsicht: View {
                             HStack(spacing: 12) {
                                 Text(a.titel).font(Schrift.zeile).kerning(-0.16).lineLimit(1).foregroundStyle(Farbe.tinte)
                                 Spacer(minLength: 8)
-                                Text(a.zustand == .frage ? "Frage" : (a.zustand == .fehler ? "Fehler" : prozent(a.anteil)))
+                                Text(a.zustand == .frage ? "Frage" : (a.zustand == .fehler ? "Fehler" : (a.zustand == .fertig ? "Fertig" : prozent(a.anteil))))
                                     .font(Schrift.neben).monospacedDigit().foregroundStyle(a.zustand == .frage ? Farbe.akzent : Farbe.tinte2)
                                 Pfeil()
                             }
