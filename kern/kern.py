@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from absicht import erkenne  # noqa: E402
 from budget import Budget  # noqa: E402
 from sperre import Gesperrt, Sperre  # noqa: E402
+import temperatur  # noqa: E402
 
 PORT = int(os.environ.get("KERN_PORT", "8795"))
 NOVA_PORT = int(os.environ.get("NOVA_WEB_PORT", "8790"))                 # der bisherige Nova-Dienst auf demselben Rechner
@@ -202,7 +203,7 @@ class Zuhause:
                 if soll and jetzt - soll[0] < 4:                # eben geschaltet: Sollstand zeigen, bis Home Assistant nachzieht
                     eintrag.update(soll[1])
                 geraete.append(eintrag)
-            raeume.append({"name": raum.get("name"), "temperatur": raum.get("temperatur"), "geraete": geraete})
+            raeume.append({"name": raum.get("name"), "temperatur": temperatur.lies(raum.get("temperatur")), "geraete": geraete})
         szenen = [{"id": s["id"], "name": s.get("name"), "raum": s.get("raum")} for s in plan.get("szenen") or []
                   if sperre.darf(s.get("id"), "an")]
         return {"raeume": raeume, "szenen": szenen, "letzte_szene": (plan.get("letzte_szene") or {}).get("id")}
@@ -605,6 +606,21 @@ class Behandler(http.server.BaseHTTPRequestHandler):
         """Antwort des Nova-Dienstes als Ereignisstrom durchreichen."""
         if not text:
             return self._sende(400, {"fehler": "Frage leer"})
+        try:
+            ZUHAUSE.frisch(30)
+            selbst = temperatur.antwort(text, ZUHAUSE.sicht()["raeume"])
+        except Exception:
+            selbst = None                                       # Zuhause nicht lesbar: Nova antwortet wie bisher
+        if selbst:
+            protokoll("frage: Temperatur selbst beantwortet")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            self.wfile.write(f"data: {json.dumps({'teil': selbst}, ensure_ascii=False)}\n\n".encode())
+            return
         v = http.client.HTTPConnection("127.0.0.1", NOVA_PORT, timeout=180)
         try:
             v.request("POST", "/api/frag", body=json.dumps({"text": text}).encode(),
