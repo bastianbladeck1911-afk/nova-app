@@ -83,5 +83,24 @@ class Absichten(unittest.TestCase):
         self.assertLess(je, 5)
 
 
+
+class Uhrzeitworte(unittest.TestCase):
+    def test_um_mit_wort_oder_zahl(self):
+        for satz, stunde, titel in [("Erinnere mich morgen um neun an Test Blumen", 9, "Test Blumen"),
+                                    ("Erinnere mich morgen um drei an Test", 15, "Test"),
+                                    ("Erinnere mich morgen um 9 an Test", 9, "Test"),
+                                    ("Erinnere mich morgen um zehn Uhr an Test", 10, "Test")]:
+            a = erkenne(satz, MI, LAMPEN)
+            self.assertEqual((a.wann.hour, a.titel), (stunde, titel), satz)
+
+    def test_mengen_sind_keine_uhrzeit(self):
+        a = erkenne("Erinnere mich morgen an die Erhöhung um 5 Prozent", MI, LAMPEN)
+        self.assertEqual(a.wann.hour, 9)
+        self.assertIn("5 Prozent", a.titel)
+
+    def test_endzeit_in_der_bestaetigung(self):
+        a = erkenne("Dienstag von 15 bis 18:00 Uhr Test Training", MI, LAMPEN)
+        self.assertEqual(a.kurz(), "Dienstag 15 bis 18 Uhr: Test Training")
+
 if __name__ == "__main__":
     unittest.main()

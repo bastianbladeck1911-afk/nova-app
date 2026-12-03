@@ -59,6 +59,9 @@ class Absicht:
         if self.art in ("erinnerung", "termin") and self.wann:
             tag = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"][self.wann.weekday()]
             zeit = f"{self.wann.hour} Uhr" if self.wann.minute == 0 else f"{self.wann.hour}:{self.wann.minute:02d}"
+            if self.bis and self.bis.date() == self.wann.date():
+                bis = f"{self.bis.hour}" if self.bis.minute == 0 else f"{self.bis.hour}:{self.bis.minute:02d}"
+                zeit = zeit.replace(" Uhr", "") + f" bis {bis} Uhr"
             return f"{tag} {zeit}: {self.titel}"
         if self.art == "auftrag":
             return "läuft"
@@ -109,6 +112,18 @@ def lies_zeit(text: str, jetzt: datetime) -> tuple[datetime | None, datetime | N
             h = _zahl(m.group(1)) - 1
             uhr = (h + 12 if h < 7 else h, 30)       # „halb sechs“ meint im Alltag meist 17:30
             weg(m)
+
+    # um neun / um drei Uhr / gegen 17 (ohne „Uhr“)
+    if uhr is None:
+        for m in re.finditer(r"\b(?:um|gegen) (\w+)\b(?![.,:]\d| ?(?:euro|prozent|%|grad|min|stunde|std|tag|woche|mal\b|meter|kilo))(?: uhr\b)?", rest, re.I):
+            h = _zahl(m.group(1))
+            if h is None or not 0 <= h < 24 or m.group(1).lower() in ("ein", "eine", "einer"):
+                continue
+            if not m.group(1).isdigit() and 1 <= h < 7:
+                h += 12                                 # „um drei“ meint im Alltag 15 Uhr
+            uhr = (h, 0)
+            weg(m)
+            break
 
     # heute / morgen / übermorgen
     for wort, plus in (("übermorgen", 2), ("morgen", 1), ("heute", 0)):
