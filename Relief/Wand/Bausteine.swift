@@ -77,8 +77,16 @@ struct Pfeil: View {
 /// Nova spricht: oranger Strich links, überall.
 struct NovaSatz: View {
     let text: String
+    /// Verweise „[Name](Adresse)“ erscheinen als antippbarer Name; Zeilenumbrüche bleiben
+    private var satz: AttributedString {
+        guard var s = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else { return AttributedString(text) }
+        // Antworten können aus Webrecherchen stammen: nur Webseiten sind antippbar, nie Anruf, Kurzbefehl oder andere Apps
+        for lauf in s.runs where lauf.link != nil && lauf.link?.scheme?.lowercased() != "https" { s[lauf.range].link = nil }
+        return s
+    }
     var body: some View {
-        Text(text)
+        Text(satz)
+            .tint(Farbe.akzent)
             .font(Schrift.lesen)
             .lineSpacing(2.5)
             .foregroundStyle(Farbe.tinte)
@@ -86,7 +94,7 @@ struct NovaSatz: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 13)
             .overlay(alignment: .leading) { Farbe.akzent.frame(width: 2.5) }
-            .accessibilityLabel("Nova: " + text)
+            .accessibilityLabel(Text("Nova: " + String(satz.characters)))
     }
 }
 

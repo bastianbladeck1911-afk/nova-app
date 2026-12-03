@@ -37,8 +37,9 @@ final class Live {
         for a in Activity<NovaArbeitAttributes>.activities {
             guard let x = auftraege.first(where: { $0.id == a.attributes.aid }) else { continue }
             let status = x.zustand == .laeuft ? "laeuft" : x.zustand == .frage ? "wartet" : x.zustand == .fehler ? "fehler" : "erledigt"
-            let stand = x.zustand == .laeuft ? "\(Int((x.anteil * 100).rounded())) % · " + x.stand : x.stand
-            let neu = NovaArbeitAttributes.ContentState(stand: stand, status: status, ergebnis: x.frage?.text ?? (x.ergebnis.isEmpty ? nil : x.ergebnis))
+            let kurz = x.frage?.text ?? (x.ergebnis.isEmpty ? nil : String(x.ergebnis.prefix(200)))     // Live-Aktivitäten dürfen nur klein sein
+            let neu = NovaArbeitAttributes.ContentState(stand: x.stand, status: status, ergebnis: kurz,
+                                                        prozent: x.zustand == .laeuft ? Int((x.anteil * 100).rounded()) : nil)
             guard neu != a.content.state else { continue }
             Task {
                 if x.zustand == .laeuft { await a.update(ActivityContent(state: neu, staleDate: nil)) }

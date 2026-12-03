@@ -8,6 +8,7 @@ struct NovaArbeitAttributes: ActivityAttributes {
         var stand: String          // aktueller Schritt
         var status: String         // laeuft | wartet | erledigt | fehler
         var ergebnis: String?      // ein Satz, wenn fertig oder Frage offen
+        var prozent: Int? = nil    // Fortschritt 0…100, solange gearbeitet wird
     }
     var projekt: String
     var auftrag: String

@@ -326,7 +326,8 @@ final class Welt {
             switch a.zustand {
             case .laeuft: continue
             case .frage:
-                gespraech[i].text = a.frage.map { "Rückfrage: " + $0.text } ?? "Ich habe eine Rückfrage."
+                let frage = a.frage.map { "Rückfrage: " + $0.text } ?? "Ich habe eine Rückfrage."
+                gespraech[i].text = a.ergebnis.isEmpty ? frage : a.ergebnis + "\n\n" + frage
             case .fertig, .fehler:
                 gespraech[i].text = a.ergebnis.isEmpty ? (a.zustand == .fehler ? "Das hat nicht geklappt." : "Fertig.") : a.ergebnis
                 imChat.removeAll { $0.eintrag == offen.eintrag }

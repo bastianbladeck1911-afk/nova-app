@@ -27,7 +27,8 @@ struct AuftraegeAnsicht: View {
                                 licht: .balken(id: "held", anteil: Float(h.anteil), ruft: h.zustand == .frage, an: h.zustand == .laeuft || h.zustand == .frage))
                         .padding(.top, 10)
                     if let f = h.frage {
-                        // Rückfrage: Nova spricht, darunter die Antworten als Tasten
+                        // Rückfrage: erst was Nova herausgefunden hat, dann die Frage, darunter die Antworten als Tasten
+                        if !h.ergebnis.isEmpty { NovaSatz(text: h.ergebnis).padding(.top, 16) }
                         NovaSatz(text: f.text).padding(.top, 16)
                         antworten(h, f)
                     } else if h.zustand != .laeuft, !h.ergebnis.isEmpty {
