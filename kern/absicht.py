@@ -212,8 +212,41 @@ def lies_zeit(text: str, jetzt: datetime) -> tuple[datetime | None, datetime | N
     return wann, ende, re.sub(r"\s+", " ", rest).strip(" ,.:;-"), genau
 
 
+# So sagt man zu den Räumen auch
+RAUMWORT = {"esszimmer": "essen", "essbereich": "essen", "wohnzimmer": "wohnen", "schlafzimmer": "schlafen", "küchen": "küche"}
+# Hier wird nicht sofort geschaltet: Ausnahmen, spätere Zeiten, Arbeiten an der Lampe
+NICHT_SOFORT = re.compile(
+    r"\b(außer|ausser|bis auf|ohne|morgen|übermorgen|später|nachher|montags?|dienstags?|mittwochs?|donnerstags?|freitags?|samstags?|sonntags?|"
+    r"um (\d|ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|halb|viertel)\w*|in \w+ (minuten?|stunden?)|\d{1,2} ?uhr|"
+    r"montier\w*|installier\w*|bestell\w*|kauf\w*|reparier\w*|wechsel\w*|tausch\w*|besorg\w*)\b")
+# Fragen schalten nichts – „Kannst du das Licht ausmachen?“ ist dagegen eine Bitte
+LICHTFRAGE = re.compile(r"^(wie|was|wann|warum|wieso|weshalb|wo|wer|welche[rsnm]?|ist|sind|brennt|brennen|läuft|habe? ich|hab ich|steht|weißt du)\b")
+
+
+def _raeume_trennen(t: str, lampen: list[str]) -> str:
+    """„Esszimmerlicht“ → „essen licht“. Alltagsnamen werden nur ersetzt, wenn im Satz auch von Licht die Rede ist."""
+    namen = {n.lower() for n in lampen}
+
+    def trenne(m):
+        vorn = m.group(1)
+        for kandidat in (vorn, vorn.rstrip("-"), vorn.rstrip("-s")):
+            ziel = RAUMWORT.get(kandidat, kandidat)
+            if ziel in namen:
+                return f"{ziel} {m.group(2)}"
+        return m.group(0)
+
+    t = re.sub(r"\b([\wäöüß-]{3,}?)(licht|lichter|lampe|lampen|beleuchtung)\b", trenne, t)
+    if LICHTWORT.search(t):
+        for wort, ziel in RAUMWORT.items():
+            if ziel in namen:
+                t = re.sub(rf"\b{wort}\b", ziel, t)
+    return t
+
+
 def _licht(text: str, lampen: list[str]) -> Absicht | None:
-    t = text.lower().strip(" .!")
+    t = _raeume_trennen(text.lower().strip(" .!"), lampen)
+    if NICHT_SOFORT.search(t) or LICHTFRAGE.match(t):
+        return None
     ziel = next((n for n in sorted(lampen, key=len, reverse=True) if re.search(rf"\b{re.escape(n.lower())}\b", t)), None)
     hat_licht = bool(LICHTWORT.search(t))
     if not hat_licht and ziel is None and not re.fullmatch(r"(mach |bitte )*(alles|alle) (aus|an)( bitte)?", t):

@@ -31,6 +31,9 @@ struct Leiste: View {
     var pegel: Float
     var sprechen: () -> Void
     var abbrechen: () -> Void
+    var imChat = false                  // im Chat ist die runde Taste „Senden“
+    var kannSenden = false
+    var senden: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 11) {
@@ -51,24 +54,34 @@ struct Leiste: View {
             .frame(height: 62)
             .platte(radius: 31)
 
-            Button(action: sprechen) {
-                Group {
-                    if hoert {
-                        RoundedRectangle(cornerRadius: 5).fill(.white).frame(width: 18, height: 18)
-                    } else {
-                        Image(systemName: "mic").font(.system(size: 23, weight: .semibold)).foregroundStyle(.white)
-                    }
-                }
-                // In Ruhe erhaben mit Rand; während der Aufnahme füllt die Mulde die ganze Taste: eingedrückt
-                .frame(width: hoert ? 62 : 52, height: hoert ? 62 : 52)
-                .nische(radius: hoert ? 31 : 26, licht: .sprechtaste(pegel: pegel, hoert: hoert))
-                .frame(width: 62, height: 62)
-                .platte(radius: 31)
-                .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(hoert ? "Fertig, senden" : "Sprechen")
+            // Kurz tippen: im Chat senden, sonst sprechen. Gedrückt halten spricht auch im Chat.
+            runde
+                .onTapGesture { if hoert || !imChat { sprechen() } else { senden() } }
+                .onLongPressGesture(minimumDuration: 0.35) { sprechen() }
+                .accessibilityElement()
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(hoert ? "Fertig, senden" : imChat ? "Senden" : "Sprechen")
+                .accessibilityAction { if hoert || !imChat { sprechen() } else { senden() } }
+                .accessibilityAction(named: "Sprechen") { sprechen() }
         }
+    }
+
+    private var runde: some View {
+        Group {
+            if hoert {
+                RoundedRectangle(cornerRadius: 5).fill(.white).frame(width: 18, height: 18)
+            } else {
+                Image(systemName: imChat ? "arrow.up" : "mic")
+                    .font(.system(size: 23, weight: imChat ? .bold : .semibold))
+                    .foregroundStyle(.white.opacity(imChat && !kannSenden ? 0.55 : 1))
+            }
+        }
+        // In Ruhe erhaben mit Rand; während der Aufnahme füllt die Mulde die ganze Taste: eingedrückt
+        .frame(width: hoert ? 62 : 52, height: hoert ? 62 : 52)
+        .nische(radius: hoert ? 31 : 26, licht: .sprechtaste(pegel: pegel, hoert: hoert))
+        .frame(width: 62, height: 62)
+        .platte(radius: 31)
+        .contentShape(Circle())
     }
 
     private func reiter(_ b: Bereichswahl) -> some View {

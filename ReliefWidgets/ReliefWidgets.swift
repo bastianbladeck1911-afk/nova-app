@@ -24,14 +24,15 @@ struct NovaArbeitLive: Widget {
                 .widgetURL(URL(string: "nova://auftrag/\(ctx.attributes.aid)"))
         } dynamicIsland: { ctx in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Fuge(s: ctx.state, breite: 44).padding(.leading, 6).padding(.top, 6) }
+                DynamicIslandExpandedRegion(.leading) { Fuge(s: ctx.state, breite: 44).padding(.leading, 12).padding(.top, 8) }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text(ctx.attributes.projekt).font(.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+                        .padding(.trailing, 12).padding(.top, 8)          // sonst schneidet die runde Ecke den Namen an
                 }
                 DynamicIslandExpandedRegion(.center) { Text(ctx.attributes.auftrag).font(.subheadline.weight(.bold)).lineLimit(1) }
                 DynamicIslandExpandedRegion(.bottom) {
                     Text(zeile(ctx.state)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.bottom, 4)
                 }
             } compactLeading: {
                 Fuge(s: ctx.state, breite: 30).padding(.leading, 3)
@@ -106,20 +107,43 @@ struct Rechts: View {
     }
 }
 
+/// Karte auf dem Sperrbildschirm: links das Zeichen, groß das Wesentliche (Schritt, Frage oder Ergebnis),
+/// unten die Lichtfuge über die ganze Breite, dahinter warmer Putz.
 struct SperrAnsicht: View {
     let a: NovaArbeitAttributes
     let s: NovaArbeitAttributes.ContentState
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                Fuge(s: s, breite: 34)
-                Text((s.status == "wartet" ? "WARTET AUF DICH" : s.status == "laeuft" ? "LÄUFT GERADE" : "NOVA") + " · " + a.projekt.uppercased())
-                    .font(.system(size: 12, weight: .heavy)).kerning(1).foregroundStyle(s.status == "wartet" ? ruf : tinte.opacity(0.68)).lineLimit(1)
-            }
-            Text(a.auftrag).font(.system(size: 17, weight: .heavy)).foregroundStyle(tinte).lineLimit(1)
-            Text(zeile(s)).font(.system(size: 15, weight: .medium)).foregroundStyle(tinte.opacity(0.8)).lineLimit(2)
+
+    private var wort: String {
+        switch s.status {
+        case "laeuft": return s.prozent.map { "\($0) %" } ?? "arbeitet"
+        case "wartet": return "Deine Antwort"
+        case "fehler": return "Fehler"
+        default: return "Fertig"
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                Image("Zeichen").resizable().frame(width: 40, height: 40)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .shadow(color: .black.opacity(0.55), radius: 5, x: 2, y: 4)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text("Nova · " + a.projekt).font(.system(size: 13, weight: .semibold)).foregroundStyle(tinte.opacity(0.6)).lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text(wort).font(.system(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(farbe(s.status))
+                    }
+                    Text(zeile(s)).font(.system(size: 17, weight: .semibold)).foregroundStyle(tinte).lineLimit(2)
+                    Text(s.status == "wartet" ? "Tippen zum Antworten" : a.auftrag)
+                        .font(.system(size: 13, weight: .medium)).foregroundStyle(tinte.opacity(0.6)).lineLimit(1)
+                }
+            }
+            GeometryReader { g in Fuge(s: s, breite: g.size.width) }
+                .frame(height: 10)
+        }
         .padding(16)
+        .background(Image("Putz").resizable().scaledToFill().accessibilityHidden(true))
     }
 }
