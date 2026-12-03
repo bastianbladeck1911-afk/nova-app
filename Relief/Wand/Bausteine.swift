@@ -77,8 +77,13 @@ struct Pfeil: View {
 /// Nova spricht: oranger Strich links, überall.
 struct NovaSatz: View {
     let text: String
+    /// Verweise „[Name](Adresse)“ erscheinen als antippbarer Name; Zeilenumbrüche bleiben
+    private var satz: AttributedString {
+        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+    }
     var body: some View {
-        Text(text)
+        Text(satz)
+            .tint(Farbe.akzent)
             .font(Schrift.lesen)
             .lineSpacing(2.5)
             .foregroundStyle(Farbe.tinte)
@@ -86,7 +91,7 @@ struct NovaSatz: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 13)
             .overlay(alignment: .leading) { Farbe.akzent.frame(width: 2.5) }
-            .accessibilityLabel("Nova: " + text)
+            .accessibilityLabel(Text("Nova: " + String(satz.characters)))
     }
 }
 
