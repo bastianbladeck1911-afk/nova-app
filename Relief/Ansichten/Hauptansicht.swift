@@ -82,6 +82,7 @@ struct Hauptansicht: View {
         .onAppear {
             if let t = Startwerte.zuhoeren { ohr.text = t }
             welt.starte()
+            Live.shared.raeumeAuf()
             Meldungen.shared.beiTipp = { aid in
                 welt.gewaehlterAuftrag = aid
                 wahl = .auftraege
@@ -92,7 +93,7 @@ struct Hauptansicht: View {
             Meldungen.shared.starte()
         }
         .onChange(of: phase) { _, neu in
-            if neu == .active { welt.starte(); Task { await welt.ladeKalender() } } else if neu == .background { welt.halte() }
+            if neu == .active { welt.starte(); Live.shared.raeumeAuf(); Task { await welt.ladeKalender() } } else if neu == .background { welt.halte() }
         }
         .onChange(of: wahl) { _, _ in welt.gewaehlterAuftrag = wahl == .auftraege ? welt.gewaehlterAuftrag : nil }
         .onOpenURL { _ in wahl = .auftraege }

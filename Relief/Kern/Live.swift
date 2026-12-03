@@ -21,6 +21,13 @@ final class Live {
         for a in Activity<NovaArbeitAttributes>.activities { beobachte(a) }
     }
 
+    /// App ist offen: Fertiges, Fehler und Fragen sieht Basti jetzt hier – die Karte vom Sperrbildschirm nehmen.
+    func raeumeAuf() {
+        for a in Activity<NovaArbeitAttributes>.activities where a.activityState != .active || a.content.state.status != "laeuft" {
+            Task { await a.end(nil, dismissalPolicy: .immediate) }
+        }
+    }
+
     private func beobachte(_ a: Activity<NovaArbeitAttributes>) {
         guard !beobachtet.contains(a.id) else { return }
         beobachtet.insert(a.id)
@@ -43,7 +50,7 @@ final class Live {
             guard neu != a.content.state else { continue }
             Task {
                 if x.zustand == .laeuft { await a.update(ActivityContent(state: neu, staleDate: nil)) }
-                else { await a.end(ActivityContent(state: neu, staleDate: nil), dismissalPolicy: .after(Date().addingTimeInterval(x.zustand == .frage ? 3600 : 600))) }
+                else { await a.end(ActivityContent(state: neu, staleDate: nil), dismissalPolicy: .immediate) }       // die App ist offen
             }
         }
     }
