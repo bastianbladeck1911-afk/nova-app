@@ -73,7 +73,7 @@ class Sperre:
             raise Gesperrt("Aktion für diese Geräteart nicht erlaubt")
         if art == "switch" and not self._sperrliste:
             raise Gesperrt("Die Steckdose des Nova-Servers ist noch nicht benannt – bis dahin schalte ich keine Steckdose")
-        if art in ("gruppe", "scene"):
+        if art in ("gruppe", "scene") or "mitglieder" in eintrag:   # auch eine „Lampe“, die in Wahrheit eine Gruppe ist
             mitglieder = eintrag.get("mitglieder")
             if not isinstance(mitglieder, list) or not mitglieder:
                 raise Gesperrt("Mitglieder unbekannt")

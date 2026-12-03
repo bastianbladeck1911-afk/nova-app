@@ -28,6 +28,19 @@ struct Hauptansicht: View {
                     }
                 }
                 .padding(.top, 6)
+                // Wischen auf der Wand wechselt den Bereich. Ziehen auf einer Lampennische dimmt und zählt hier nicht.
+                .simultaneousGesture(DragGesture(minimumDistance: 24).onChanged { g in
+                    if abs(g.translation.width) > abs(g.translation.height) * 1.5 { lage.gewischt = Date() }
+                }.onEnded { g in
+                    let dx = g.translation.width, dy = g.translation.height
+                    guard !ohr.hoert, abs(dx) > 70, abs(dx) > abs(dy) * 2.2, Date().timeIntervalSince(lage.gedimmt) > 0.5 else { return }
+                    let alle = Bereichswahl.allCases
+                    guard let i = alle.firstIndex(of: wahl) else { return }
+                    let ziel = i + (dx < 0 ? 1 : -1)
+                    guard alle.indices.contains(ziel) else { return }
+                    wahl = alle[ziel]
+                    Klopfen.reiter()
+                })
 
                 if let kurz, wahl != .chat, !ohr.hoert {
                     // Antwort, wenn man nicht im Chat ist: tippen führt hin

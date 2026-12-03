@@ -30,6 +30,15 @@ enum Hoehenbild {
         ctx.translateBy(x: 0, y: CGFloat(hoehe))
         ctx.scaleBy(x: CGFloat(breite) / groesse.width, y: -CGFloat(hoehe) / groesse.height)
 
+        // Erhabene Platten zuerst, dann die Nischen darin
+        for s in stuecke {
+            guard case .platte(let hoehe, let radius) = s.teil.form, s.wand.width > 0.5, s.wand.height > 0.5 else { continue }
+            let r = max(0, min(radius, s.wand.width / 2, s.wand.height / 2))
+            ctx.setFillColor(gray: max(0, min(1, 0.5 + hoehe * 0.5)), alpha: 1)
+            ctx.addPath(CGPath(roundedRect: s.wand, cornerWidth: r, cornerHeight: r, transform: nil))
+            ctx.fillPath()
+        }
+
         // Nischen: große zuerst, damit eine Taste in einer Mulde sichtbar bleibt
         let nischen = stuecke.filter { if case .nische = $0.teil.form { return true } else { return false } }
             .sorted { $0.wand.width * $0.wand.height > $1.wand.width * $1.wand.height }

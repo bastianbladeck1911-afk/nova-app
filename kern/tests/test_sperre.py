@@ -11,6 +11,7 @@ ERLAUBT = {
     "vacuum.sauger": {"name": "Sauger"},
     "gruppe.sofa": {"name": "Sofa", "mitglieder": [M("light.sofa_l", "Sofa links"), M("light.sofa_r", "Sofa rechts")]},
     "scene.gemuetlich": {"name": "Gemütlich", "mitglieder": [M("light.sofa_l", "Sofa links")]},
+    "light.essen": {"name": "Essen", "mitglieder": [M("light.essen_o", "Essen oben"), M("light.essen_u", "Essen unten")]},   # Raumgruppe
     # Alles ab hier steht zwar in der Liste, muss aber trotzdem gesperrt sein:
     "switch.nova_server": {"name": "Steckdose Büro"},
     "switch.buero_3": {"name": "Mini-PC"},
@@ -25,6 +26,8 @@ ERLAUBT = {
     "gruppe.mit_stecker_als_lampe": {"name": "Flur", "mitglieder": [M("light.flur", "Flur"), M("light.zwischenstecker", "Ecke hinten", False)]},
     "gruppe.dimmbar_unbekannt": {"name": "Bad", "mitglieder": [{"kennung": "light.bad", "name": "Bad"}]},
     "scene.mit_schalter": {"name": "Abend", "mitglieder": [M("light.sofa_l", "Sofa links"), M("switch.leselampe", "Leselampe")]},
+    "light.zone_mit_stecker": {"name": "Flurlicht", "mitglieder": [M("light.flur", "Flur"), M("light.zwischenstecker", "Ecke", False)]},
+    "light.raum_ohne_mitglieder": {"name": "Bad", "mitglieder": []},
     "gruppe.kaputt": {"name": "Kaputt", "mitglieder": ["light.sofa_l"]},
     "scene.alles_aus": {"name": "Alles aus", "mitglieder": [M("light.sofa_l", "Sofa links"), M("switch.nova_server", "Steckdose")]},
     "scene.unbekannt": {"name": "Nacht"},
@@ -34,7 +37,7 @@ ERLAUBT = {
     "light.kein_eintrag": None,
 }
 SPERRLISTE = {"switch.ecke"}
-GESPERRT = [k for k in ERLAUBT if k not in ("light.wohnen_decke", "switch.leselampe", "vacuum.sauger", "gruppe.sofa", "scene.gemuetlich")]
+GESPERRT = [k for k in ERLAUBT if k not in ("light.wohnen_decke", "switch.leselampe", "vacuum.sauger", "gruppe.sofa", "scene.gemuetlich", "light.essen")]
 
 
 class SperreTest(unittest.TestCase):
@@ -47,6 +50,7 @@ class SperreTest(unittest.TestCase):
         self.assertEqual(self.s.pruefe("gruppe.sofa", "an"), "gruppe")
         self.assertEqual(self.s.pruefe("scene.gemuetlich", "an"), "scene")
         self.assertTrue(self.s.darf("vacuum.sauger", "an"))
+        self.assertEqual(self.s.pruefe("light.essen", "helligkeit"), "light")       # Raumgruppe aus lauter dimmbaren Lampen
 
     def test_server_steckdose_gruppen_szenen_fehlende_felder_gesperrt(self):
         for kennung in GESPERRT:

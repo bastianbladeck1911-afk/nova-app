@@ -81,6 +81,7 @@ final class WandZeichner: NSObject, MTKViewDelegate {
     private var lc = [Float](repeating: 0, count: WandZeichner.maxLichter * 4)
     private var lr = [Float](repeating: 0, count: WandZeichner.maxLichter * 4)
     private var le = [Float](repeating: 0, count: WandZeichner.maxLichter * 4)
+    private var lt = [Float](repeating: 0, count: WandZeichner.maxLichter * 4)
     private var anzahl = 0
 
     override init() {
@@ -176,7 +177,7 @@ final class WandZeichner: NSObject, MTKViewDelegate {
             Float(szene.oben) * dpr, Float(szene.naht) * dpr, Float(szene.sockel) * dpr, rollen * dpr,
             Float(szene.groesse.width) * dpr, Float(szene.wandHoehe) * dpr, schattenOben, schattenUnten,
         ]
-        werte += lp; werte += lc; werte += lr; werte += le
+        werte += lp; werte += lc; werte += lr; werte += le; werte += lt
         if let e = puffer.makeRenderCommandEncoder(descriptor: pass) {
             fuelle(e, rohrBild, [texA, texB], werte)
             e.endEncoding()
@@ -274,7 +275,7 @@ final class WandZeichner: NSObject, MTKViewDelegate {
     /// Ein Licht anmelden. Ort und Nische in Bildschirmpunkten.
     @discardableResult
     private func licht(_ schluessel: String, _ x: Float, _ y: Float, _ z: Float, _ c: SIMD3<Float>, _ soll: Float, _ weite: Float,
-                       nische: SIMD4<Float>? = nil, glut: SIMD4<Float> = .zero, tempo: Float = 6, gleitet: Bool) -> Float {
+                       nische: SIMD4<Float>? = nil, glut: SIMD4<Float> = .zero, tempo: Float = 6, lampenradius: Float? = nil, eckradius: Float? = nil, gleitet: Bool) -> Float {
         let v = nah(ist[schluessel] ?? 0, soll, tempo, ruhig: ruhig)
         ist[schluessel] = v
         guard v >= 0.003, anzahl < WandZeichner.maxLichter else { return v }
@@ -288,6 +289,7 @@ final class WandZeichner: NSObject, MTKViewDelegate {
             lr[n] = 0; lr[n + 1] = 0; lr[n + 2] = 0; lr[n + 3] = 0
             le[n] = 0; le[n + 1] = 0; le[n + 2] = 0; le[n + 3] = 0
         }
+        lt[n] = lampenradius == nil ? 0 : 1; lt[n + 1] = (lampenradius ?? eckradius ?? 0) * pixel; lt[n + 2] = 0; lt[n + 3] = 0
         anzahl += 1
         return v
     }
@@ -311,15 +313,15 @@ final class WandZeichner: NSObject, MTKViewDelegate {
                 let fahrt = st.auftakt ? (1 - auftakt) * -260 : 0
                 licht(st.schluessel, cx + hw * st.seite + fahrt, cy + hh + st.unten, st.z, F.weiss, dunkel ? st.dunkel : st.hell, st.weite, gleitet: s.gleitet)
 
-            case .lampe(let id, let f, let hell, let an, let tv):
-                // Lampen glühen von Rot zur Zielfarbe auf und beleuchten die Wand um ihre Nische
-                let voll: Float = tv ? 0.7 : 0.25 + 0.75 * hell
+            case .lampe(let id, let f, let hell, let an, let radius):
+                // Die Lampe glüht von Rot zur Zielfarbe auf. Sie leuchtet aus ihrer Nische; wie stark, folgt der Helligkeit.
+                let voll: Float = 0.25 + 0.75 * hell
                 let w = min(1, (ist["l" + id] ?? 0) / voll)
                 let glut: Float = an ? max(0, 1 - w * 1.25) : 0
-                let c = SIMD3<Float>(f.x + (1 - f.x) * glut, f.y * (1 - glut * 0.55), f.z * (1 - glut * 0.85))
-                let g = F.glimm(c * (0.62 + 0.38 * w))
-                licht("l" + id, cx, cy - 8, 38, F.schein(c), an ? voll : 0, tv ? 100 : 130, nische: kasten,
-                      glut: SIMD4<Float>(g.x, g.y, g.z, min(1, w * 2.4) * (tv ? 1 : 0.16 + 0.84 * hell)), tempo: an ? 7 : 9, gleitet: s.gleitet)
+                var c = SIMD3<Float>(f.x + (1 - f.x) * glut, f.y * (1 - glut * 0.55), f.z * (1 - glut * 0.85))
+                c = c / max(c.x, c.y, c.z, 0.01)
+                licht("l" + id, cx, cy, 0, .zero, an ? voll : 0, 60, nische: kasten,
+                      glut: SIMD4<Float>(c.x, c.y, c.z, min(1, w * 1.6) * (0.12 + 0.88 * hell)), tempo: an ? 7 : 9, lampenradius: radius, gleitet: s.gleitet)
 
             case .balken(let id, let anteil, let ruft, let an):
                 let c = ruft ? F.ruf : F.blau
@@ -329,10 +331,10 @@ final class WandZeichner: NSObject, MTKViewDelegate {
                 licht("b" + id, links + breite, cy, 9, dunkel ? c : c * 0.5, an ? (dunkel ? 0.95 : 0.5) : 0, 34,
                       nische: SIMD4<Float>(links + breite / 2, cy, breite / 2, hh), glut: SIMD4<Float>(e.x, e.y, e.z, min(1, v * 2.4)), gleitet: s.gleitet)
 
-            case .gewaehlt(let id, let an):
+            case .gewaehlt(let id, let an, let radius):
                 let e = F.weiss * (dunkel ? 0.5 : 1)
                 licht("g" + id, cx, cy, 12, F.weiss, an ? (dunkel ? 0.3 : 0.12) : 0, 30, nische: kasten,
-                      glut: SIMD4<Float>(e.x, e.y, e.z, dunkel ? 0.5 : 0.85), tempo: 8, gleitet: s.gleitet)
+                      glut: SIMD4<Float>(e.x, e.y, e.z, dunkel ? 0.5 : 0.85), tempo: 8, eckradius: radius, gleitet: s.gleitet)
 
             case .reiter:
                 let x = reiterX.map { nah($0, cx, 12, ruhig: ruhig) } ?? cx

@@ -7,7 +7,13 @@ struct ZuhauseAnsicht: View {
     var welt: Welt
     let lage: Wandlage
     @State private var offen: String? = nil            // Lampe, deren Detailblatt offen ist
-    @State private var ziehStart: [String: Int] = [:]
+    @State private var zug: [String: Zug] = [:]
+
+    /// Ein Fingerzug auf einer Lampe. Einmal entschieden bleibt entschieden: Dimmen (`start` gesetzt) oder Blättern.
+    private struct Zug {
+        var beginn: CGPoint
+        var start: Int?
+    }
 
     var body: some View {
         Bereich(lage: lage) { spalte in
@@ -21,6 +27,7 @@ struct ZuhauseAnsicht: View {
                             ForEach(reihen[i]) { s in
                                 let gilt = welt.beispiel ? welt.szeneGiltImBeispiel(s) : s.gilt
                                 Button {
+                                    guard !lage.wischt else { return }
                                     welt.stelle(s)
                                     Klopfen.an()
                                 } label: {
@@ -101,12 +108,13 @@ struct ZuhauseAnsicht: View {
                 }
             }
             ForEach(reihen.indices, id: \.self) { i in
-                HStack(spacing: 9) {
+                HStack(alignment: .top, spacing: 9) {
                     ForEach(reihen[i]) { l in kachel(l) }
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, i == 0 ? 8 : 9)
             }
-            ForEach(r.lampen.filter { $0.tv }) { l in kachel(l).padding(.top, 9) }
+            ForEach(r.lampen.filter { $0.tv }) { l in kachel(l).fixedSize(horizontal: false, vertical: true).padding(.top, 9) }
         }
         .frame(width: breite, alignment: .leading)
         .padding(.top, 18)
@@ -122,7 +130,7 @@ struct ZuhauseAnsicht: View {
     /// NISCHE = Taste. Tippen schaltet, seitlich ziehen dimmt, halten öffnet das Detailblatt.
     private func kachel(_ l: Lampe) -> some View {
         let matt = l.an && !l.tv && l.hell < 50
-        let tinte = l.an ? (matt ? Farbe.tinte : Farbe.anTinte) : Farbe.tinte2
+        let tinte = l.an ? (matt || l.tv ? Farbe.tinte : Farbe.anTinte) : Farbe.tinte2
         let stand = !l.erreichbar ? "Nicht erreichbar" : (!l.an ? "Aus" : (l.tv ? "An" : "\(l.hell) %"))
         return Group {
             if l.tv {
@@ -134,18 +142,23 @@ struct ZuhauseAnsicht: View {
                 .frame(height: 50)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(l.kurz).font(.system(size: 16, weight: .bold)).kerning(-0.24).lineLimit(1).minimumScaleFactor(0.8)
+                    // Namen werden nie abgeschnitten: lieber zwei Zeilen und etwas kleiner
+                    Text(l.kurz).font(.system(size: 16, weight: .bold)).kerning(-0.24).lineLimit(2).minimumScaleFactor(0.72)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Text(stand).font(Schrift.neben).monospacedDigit().opacity(0.75).lineLimit(1)
                 }
-                .frame(height: 64)
+                .frame(minHeight: 64)
+                .padding(.vertical, 2)
             }
         }
         .foregroundStyle(tinte)
         .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .nische(radius: 18, licht: .lampe(id: l.id, farbe: l.rgb, hell: Float(l.hell) / 100, an: l.an, tv: l.tv))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        // Lampenfarbe = Lampe. Der Fernseher ist keine Lampe: er zeigt „an“ mit dem weißen Licht, nie mit Blau (Blau = Nova arbeitet).
+        .nische(radius: 18, licht: l.tv ? .gewaehlt(id: l.id, an: l.an, radius: 18) : .lampe(id: l.id, farbe: l.rgb, hell: Float(l.hell) / 100, an: l.an, radius: 18))
         .contentShape(RoundedRectangle(cornerRadius: 18))
         .onTapGesture {
+            guard !lage.blaettert else { return }      // Antippen zum Anhalten des Blätterns schaltet nichts
             welt.schalte(l.id)
             l.an ? Klopfen.aus() : Klopfen.an()
         }
@@ -153,13 +166,21 @@ struct ZuhauseAnsicht: View {
             Klopfen.reiter()
             offen = l.id
         }
-        .simultaneousGesture(DragGesture(minimumDistance: 14).onChanged { g in
-            guard l.dimmbar, abs(g.translation.width) > abs(g.translation.height) * 1.5 else { return }
-            let start = ziehStart[l.id] ?? (l.an ? l.hell : 0)
-            ziehStart[l.id] = start
+        .simultaneousGesture(DragGesture(minimumDistance: 18).onChanged { g in
+            guard l.dimmbar else { return }
+            // Die Richtung wird nur am Anfang entschieden; wer senkrecht losgezogen hat, dimmt auch später nicht.
+            // Ein neuer Beginn ersetzt einen Zug, den das Blättern ohne Ende abgebrochen hat.
+            if zug[l.id]?.beginn != g.startLocation {
+                let quer = abs(g.translation.width) > abs(g.translation.height) * 2 && !lage.blaettert
+                    && (l.an || g.translation.width > 0)   // nach links macht eine ausgeschaltete Lampe nicht an
+                zug[l.id] = Zug(beginn: g.startLocation, start: quer ? (l.an ? l.hell : 0) : nil)
+            }
+            guard let start = zug[l.id]?.start else { return }
+            lage.gedimmt = Date()                     // Ziehen auf einer Lampe dimmt – der Bereich wechselt dabei nicht
             welt.dimme(l.id, auf: start + Int(g.translation.width / 2.2), fertig: false)
         }.onEnded { g in
-            guard let start = ziehStart.removeValue(forKey: l.id) else { return }
+            guard let start = zug.removeValue(forKey: l.id)?.start else { return }
+            lage.gedimmt = Date()
             welt.dimme(l.id, auf: start + Int(g.translation.width / 2.2), fertig: true)
             Klopfen.an()
         })

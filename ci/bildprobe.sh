@@ -64,6 +64,7 @@ foto "$IPHONE" iphone zuhause dark 20:30
 foto "$IPHONE" iphone auftraege dark 20:30
 foto "$IPHONE" iphone chat light 15:30
 foto "$IPHONE" iphone heute dark 20:30 "Licht im Wohnen aus"
+foto "$IPHONE" iphone heute light 09:10 "Licht im Wohnen aus"
 xcrun simctl shutdown "$IPHONE"
 
 # iPad: eine Spalte in der Mitte

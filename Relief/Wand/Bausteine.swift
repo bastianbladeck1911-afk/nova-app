@@ -133,6 +133,7 @@ enum Klopfen {
 struct Bereich<Inhalt: View>: View {
     let lage: Wandlage
     @ViewBuilder var inhalt: (_ spalte: CGFloat) -> Inhalt
+    @State private var geblaettert = false
 
     var body: some View {
         GeometryReader { g in
@@ -154,6 +155,14 @@ struct Bereich<Inhalt: View>: View {
             .scrollBounceBehavior(.basedOnSize)
             .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y + $0.contentInsets.top }) { _, neu in
                 lage.rolle(neu)
+                if (neu > 2) != geblaettert { geblaettert = neu > 2 }
+            }
+            // Unter dem Sturz taucht die Schrift weich weg – passend zur Wand, die dort in glatten Putz übergeht
+            .mask(alignment: .top) {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.black.opacity(geblaettert ? 0 : 1), .black], startPoint: .top, endPoint: .bottom).frame(height: 22)
+                    Color.black
+                }
             }
             .background(GeometryReader { a in
                 Color.clear.preference(key: WandMeldungKey.self, value: WandMeldung(ausschnitt: a.frame(in: .global)))

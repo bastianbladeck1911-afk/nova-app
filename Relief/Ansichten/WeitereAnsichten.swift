@@ -81,6 +81,7 @@ struct AuftraegeAnsicht: View {
         HStack(spacing: 9) {
             ForEach(optionen.indices, id: \.self) { i in
                 Button {
+                    guard !lage.wischt else { return }
                     welt.beantworte(a, mit: optionen[i])
                     Klopfen.an()
                 } label: {

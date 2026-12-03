@@ -123,6 +123,7 @@ struct BildU {
     float4 lc[MAXL];    // Lichtfarbe rgb · 1 = Licht gehört zum Inhalt und gleitet mit
     float4 lr[MAXL];    // Nische: Mitte x, y · halbe Breite, halbe Höhe (Pixel); z = 0 heißt: kein Glimmen
     float4 le[MAXL];    // Glimmfarbe rgb · Deckung
+    float4 lt[MAXL];    // x: 1 = Lampe (leuchtet aus der Nische) · y: Eckenradius der Nische (Pixel)
 };
 
 static float2 wandOrt(float2 p, float4 zonen, float2 wand) {
@@ -143,7 +144,16 @@ fragment float4 wand_bild(Ecke ein [[stage_in]],
     float2 uv = wandOrt(p, u.zonen, u.wand.xy);
     float4 a = tA.sample(glatt, uv, level(0.0));
     float4 b = tB.sample(glatt, uv, level(0.0));
+    // Unter dem Sturz taucht die Wand weich weg, statt hart abgeschnitten zu werden: Übergang in glatten Putz
+    float saum = 22.0 * dpr;
+    if (u.wand.z > 0.0 && p.y >= oben && p.y < oben + saum) {
+        float t = (1.0 - stufe(0.0, saum, p.y - oben)) * min(1.0, u.wand.z * 2.5);
+        float2 glattOrt = float2(p.x, max(1.0, oben - 2.0 * dpr - (p.y - oben) * 0.5)) / u.wand.xy;
+        a = mix(a, tA.sample(glatt, glattOrt, level(0.0)), t);
+        b = mix(b, tB.sample(glatt, glattOrt, level(0.0)), t);
+    }
     float3 col = a.rgb * a.rgb * 2.0;
+    bool nacht = u.alb.r < 0.6;
 
     // die Wand gleitet hinter Sturz und Sockel: deren Schatten
     if (p.y >= oben && p.y < naht) {
@@ -192,10 +202,33 @@ fragment float4 wand_bild(Ecke ein [[stage_in]],
             }
         }
         float4 r = u.lr[i];
-        if (r.z > 0.0 && tief > 0.0) {
+        if (r.z > 0.0 && u.lt[i].x > 0.5) {
+            // Lampe: das Licht sitzt in der Nische. Der Boden leuchtet (Putzkorn bleibt sichtbar), die Wände der Nische
+            // fangen das Licht, ringsum liegt ein schmaler Schein auf dem Putz. Alles folgt der Helligkeit.
+            float2 a2 = abs(p - r.xy) - r.zw;
+            if (max(a2.x, a2.y) < 36.0 * dpr) {
+                float rad = min(u.lt[i].y, min(r.z, r.w));
+                float s = kasten(p - r.xy, r.zw, rad);
+                float4 e = u.le[i];
+                float k = e.a;
+                float mitte = clamp(-s / max(min(r.z, r.w), 1.0), 0.0, 1.0);
+                float innen = stufe(1.5 * dpr, -3.5 * dpr, s) * tief;
+                float3 boden = nacht
+                    ? alb * e.rgb * (0.5 + 2.4 * k) * (0.72 + 0.45 * mitte) + e.rgb * (0.22 * k)
+                    : alb * mix(float3(1.0), e.rgb, 0.72) * (0.74 + 0.42 * k) * (0.9 + 0.16 * mitte) + e.rgb * (0.05 * k);
+                col = mix(col, boden, innen * (0.3 + 0.7 * k));
+                float kante = stufe(0.12, 0.55, length(n.xy)) * stufe(7.0 * dpr, 0.0, abs(s + 1.0 * dpr));
+                col += e.rgb * kante * k * (nacht ? 0.55 : 0.3);
+                if (s > 0.0) {
+                    float hof = exp(-s / ((5.0 + 9.0 * k) * dpr)) * k * (1.0 - tief);
+                    col = nacht ? col + alb * e.rgb * hof * 0.9 : mix(col, col * mix(float3(1.0), e.rgb, 0.7) * 1.06, hof * 0.55);
+                }
+            }
+        } else if (r.z > 0.0 && tief > 0.0) {
             float2 a2 = abs(p - r.xy) - r.zw;
             if (max(a2.x, a2.y) < 2.0 * dpr) {
-                float s = kasten(p - r.xy, r.zw, min(r.z, r.w));
+                float ecke = u.lt[i].y > 0.0 ? min(u.lt[i].y, min(r.z, r.w)) : min(r.z, r.w);   // ohne Angabe: Pille
+                float s = kasten(p - r.xy, r.zw, ecke);
                 float4 e = u.le[i];
                 float innen = stufe(1.5 * dpr, -3.5 * dpr, s) * e.a * tief;
                 col = mix(col, e.rgb * (0.9 + 0.12 * putz) * (0.86 + 0.14 * n.z) + col * 0.18, innen);

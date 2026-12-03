@@ -93,6 +93,24 @@ def nova(methode: str, pfad: str, daten=None, warten: float = 15):
 
 # ---------------------------------------------------------------- Zuhause
 
+def zonen(kacheln: list, mitglieder: dict) -> set:
+    """Welche Kacheln sind übergreifende Gruppen (eine ganze Zone), deren Lampen schon woanders stehen? Die entfallen.
+
+    Eine Raumgruppe, deren Lampen sonst nirgends auftauchen, bleibt als Kachel stehen (die Sperre prüft dann jedes Mitglied).
+    """
+    belegt = {k for k in kacheln if k not in mitglieder}
+    weg = set()
+    for k in sorted((k for k in kacheln if k in mitglieder), key=lambda k: (len(mitglieder[k]), k)):
+        teile = set(mitglieder[k])
+        for m in mitglieder[k]:
+            teile |= set(mitglieder.get(m, []))            # Gruppe in der Gruppe: deren Lampen zählen mit
+        if teile & belegt or any(m in mitglieder for m in mitglieder[k]):
+            weg.add(k)
+        else:
+            belegt |= teile | {k}
+    return weg
+
+
 class Zuhause:
     """Lageplan vom Nova-Dienst, Namen und Szenen-Mitglieder aus Home Assistant, dazu die Sperre."""
 
@@ -138,19 +156,22 @@ class Zuhause:
         status, plan = nova("GET", "/api/haus")
         if status != 200 or not isinstance(plan, dict):
             raise RuntimeError("Lageplan nicht lesbar")
-        erlaubt = {}
-        for raum in plan.get("raeume") or []:
-            for g in raum.get("geraete") or []:
-                if isinstance(g.get("id"), str) and not g.get("gesperrt"):
-                    erlaubt[g["id"]] = {"name": g.get("name")}
+        with self.schloss:
+            mitglieder, namen, dimmbar = dict(self.mitglieder), dict(self.namen), set(self.dimmbar)
+        kacheln = {g["id"]: g.get("name") for raum in plan.get("raeume") or [] for g in raum.get("geraete") or []
+                   if isinstance(g.get("id"), str) and not g.get("gesperrt")}
+        erlaubt = {k: {"name": n} for k, n in kacheln.items() if k not in zonen(list(kacheln), mitglieder)}
         for s in plan.get("szenen") or []:
             if isinstance(s.get("id"), str):
                 erlaubt[s["id"]] = {"name": s.get("name")}
+        for kennung, eintrag in erlaubt.items():
+            # Alles, wozu Mitglieder bekannt sind, ist eine Gruppe – auch wenn es sich als einzelne Lampe ausgibt.
+            # Fehlt der Name eines Mitglieds, bleibt er leer, und die Sperre lehnt die ganze Gruppe ab.
+            if kennung in mitglieder:
+                eintrag["mitglieder"] = [{"kennung": m, "name": namen.get(m), "dimmbar": m in dimmbar} for m in mitglieder[kennung]]
+            elif kennung.split(".", 1)[0] in ("gruppe", "scene"):
+                eintrag["mitglieder"] = []
         with self.schloss:
-            for kennung, eintrag in erlaubt.items():
-                if kennung.split(".", 1)[0] in ("gruppe", "scene") and kennung in self.mitglieder:
-                    # fehlt der Name eines Mitglieds, bleibt er leer – und die Sperre lehnt die ganze Gruppe ab
-                    eintrag["mitglieder"] = [{"kennung": m, "name": self.namen.get(m), "dimmbar": m in self.dimmbar} for m in self.mitglieder[kennung]]
             self.plan, self.zuletzt_plan = plan, time.time()
             self.sperre = Sperre(erlaubt, set(lies_json(SPERRLISTE, []) or []))
 
