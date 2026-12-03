@@ -62,14 +62,15 @@ def koerper(text: str, jetzt: datetime, lampen: list[str]) -> dict:
             "messages": [{"role": "user", "content": text[:2000]}]}
 
 
-def schaetzung(daten: bytes) -> float:
-    return (len(daten) / 2 + 300) * PREIS_EIN + MAX_AUS * PREIS_AUS      # bewusst zu hoch
+def schaetzung(daten: bytes, preis=(PREIS_EIN, PREIS_AUS), max_aus: int = MAX_AUS) -> float:
+    return (len(daten) / 2 + 300) * preis[0] + max_aus * preis[1]            # bewusst zu hoch
 
 
-def rufe(tresor, budget, inhalt: dict, jetzt: datetime | None = None, pruefung: bool = False, warten: float = 8):
+def rufe(tresor, budget, inhalt: dict, jetzt: datetime | None = None, pruefung: bool = False, warten: float = 8,
+         preis=(PREIS_EIN, PREIS_AUS)):
     """Ein Aufruf mit Kostenwächter. Gibt (Antwort-Objekt oder None, gebuchte Dollar) zurück."""
     daten = json.dumps(inhalt, ensure_ascii=False).encode()
-    vorab = schaetzung(daten)
+    vorab = schaetzung(daten, preis, inhalt.get("max_tokens", MAX_AUS))
     if not budget.reserviere(vorab, jetzt, pruefung):
         return None, 0.0
     try:
@@ -92,7 +93,7 @@ def rufe(tresor, budget, inhalt: dict, jetzt: datetime | None = None, pruefung: 
     try:
         u = d["usage"]
         ein = u["input_tokens"] + u.get("cache_creation_input_tokens", 0) * 2 + u.get("cache_read_input_tokens", 0)
-        kosten = ein * PREIS_EIN + u["output_tokens"] * PREIS_AUS
+        kosten = ein * preis[0] + u["output_tokens"] * preis[1]
     except (KeyError, TypeError):
         return d, vorab
     budget.rechne_ab(vorab, kosten)

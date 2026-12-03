@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from absicht import erkenne  # noqa: E402
 from budget import Budget  # noqa: E402
 from sperre import Gesperrt, Sperre  # noqa: E402
+import schnell  # noqa: E402
 import stufe2  # noqa: E402
 import temperatur  # noqa: E402
 
@@ -35,6 +36,8 @@ DATEN = Path(os.environ.get("KERN_DATEN", Path.home() / ".local" / "share" / "no
 GERAETE = Path(os.environ.get("NOVA_WEB_GERAETE", Path.home() / ".config" / "nova" / "web-geraete"))
 SPERRLISTE = Path(os.environ.get("KERN_SPERRLISTE", Path.home() / "Nova-Projekte" / ".haus-sperre.json"))
 GRUPPEN = Path(os.environ.get("KERN_GRUPPEN", DATEN / "gruppen.json"))   # eigene Lichtgruppen: Kennung → Mitglieder
+PROJEKTE = Path(os.environ.get("NOVA_PROJEKTE", Path.home() / "Nova-Projekte"))
+VERLAUF = PROJEKTE / ".frag" / "verlauf.jsonl"            # derselbe Gesprächsverlauf wie beim Nova-Dienst
 OHNE_PRUEFUNG = os.environ.get("KERN_TEST") == "1"                       # nur für Tests auf dem Nova-Server selbst
 
 
@@ -483,6 +486,33 @@ def api_waechter():
             protokoll("api-wächter", type(f).__name__)
 
 
+_wetter = {"zeit": 0.0, "wert": None}
+
+
+def schnelle_antwort(text: str) -> str | None:
+    """Direkt über die API; None heißt: der Nova-Dienst antwortet wie bisher."""
+    if not BUDGET or not BUDGET.stand()["api_an"]:
+        return None
+    try:
+        if time.time() - _wetter["zeit"] > 600:
+            status, d = nova("GET", "/api/start", warten=6)
+            _wetter.update(zeit=time.time(), wert=(d or {}).get("wetter") if status == 200 else None)
+    except Exception:
+        _wetter.update(zeit=time.time(), wert=None)
+    try:
+        raeume = ZUHAUSE.sicht()["raeume"] if schnell.HAUSFRAGE.search(text) else []
+        p = lies_json(PROJEKTE / ".profil.json", {}) or {}
+        daten = schnell.daten_block(str(p.get("ort") or ""), _wetter["wert"], raeume, datetime.now())
+        antwort = schnell.antworte(tresor, BUDGET, text, daten, schnell.lies_verlauf(VERLAUF), protokoll)
+    except Exception as f:
+        protokoll("schnell: fehler", type(f).__name__)
+        return None
+    if antwort:
+        schnell.merke(VERLAUF, text, antwort)
+    melde_warnung()
+    return antwort
+
+
 def eingabe(text: str, quelle: str) -> dict:
     beginn = time.perf_counter()
     try:
@@ -647,6 +677,9 @@ class Behandler(http.server.BaseHTTPRequestHandler):
             selbst = None                                       # Zuhause nicht lesbar: Nova antwortet wie bisher
         if selbst:
             protokoll("frage: Temperatur selbst beantwortet")
+        else:
+            selbst = schnelle_antwort(text)
+        if selbst:
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
