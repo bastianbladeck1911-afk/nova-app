@@ -9,11 +9,16 @@ on:
 concurrency:
   group: testflight
   cancel-in-progress: false
+permissions:
+  contents: read
 defaults:
   run:
     shell: bash -eo pipefail {0}
 jobs:
   bau:
+    # Signiert und hochgeladen wird nur vom Zweig main – auch beim Start von Hand
+    if: github.ref == 'refs/heads/main'
+    environment: testflight
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -27,14 +32,6 @@ jobs:
           command -v xcodegen >/dev/null || brew install xcodegen
           xcodegen generate
           xcodebuild -downloadComponent MetalToolchain
-      - name: Schlüssel bereitlegen
-        env:
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-        run: |
-          umask 077
-          mkdir -p "$RUNNER_TEMP/schluessel"
-          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/schluessel/AuthKey_${ASC_KEY_ID}.p8"
       - name: Archiv bauen (unsigniert; Fähigkeiten vorläufig eingetragen, echt signiert wird beim Export in Apples Cloud)
         env:
           NOVA_URL: ${{ secrets.NOVA_URL }}
@@ -52,6 +49,14 @@ jobs:
           for uhr in "$app"/Watch/*.app; do codesign --force --sign - --timestamp=none "$uhr"; done
           codesign --force --sign - --entitlements Relief/Nova.entitlements --timestamp=none "$app"
           echo "Build-Nummer: $NUMMER"
+      - name: Schlüssel bereitlegen (erst jetzt, unmittelbar vor dem Upload)
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/schluessel"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/schluessel/AuthKey_${ASC_KEY_ID}.p8"
       - name: Zu TestFlight hochladen
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}

@@ -469,8 +469,22 @@ class Behandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(roh)))
         self.send_header("Cache-Control", "no-store")
+        if status >= 400:
+            # Nach einer Ablehnung liegt vielleicht noch ein ungelesener Körper in der Leitung. Bliebe die Verbindung offen,
+            # würde er als nächste Anfrage gelesen – an allen Prüfungen vorbei. Darum: Verbindung schließen.
+            self.close_connection = True
+            self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(roh)
+
+    def _sauber(self) -> bool:
+        """Anfragen mit Transfer-Encoding nimmt der Kern nie an; ein GET mit Körper beendet die Verbindung."""
+        if self.headers.get("Transfer-Encoding") is not None:
+            self._sende(400, {"fehler": "Diese Übertragungsart nehme ich nicht an."})
+            return False
+        if self.command == "GET" and self.headers.get("Content-Length") is not None:
+            self.close_connection = True
+        return True
 
     def _koerper(self, grenze: int = 64_000) -> dict:
         laenge = int(self.headers.get("Content-Length") or 0)
@@ -487,6 +501,8 @@ class Behandler(http.server.BaseHTTPRequestHandler):
         return zugelassen(self)
 
     def do_GET(self):
+        if not self._sauber():
+            return
         erlaubt, lokal = self._pruefe()
         if not erlaubt:
             return self._sende(403, {"fehler": "Dieses Gerät ist nicht freigegeben."})
@@ -512,6 +528,8 @@ class Behandler(http.server.BaseHTTPRequestHandler):
         self._sende(404, {"fehler": "Nicht gefunden"})
 
     def do_POST(self):
+        if not self._sauber():
+            return
         erlaubt, _ = self._pruefe()
         if not erlaubt:
             return self._sende(403, {"fehler": "Dieses Gerät ist nicht freigegeben."})
