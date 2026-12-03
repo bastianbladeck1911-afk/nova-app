@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from absicht import erkenne  # noqa: E402
+from absicht import Absicht, erkenne  # noqa: E402
 from budget import Budget  # noqa: E402
 from sperre import Gesperrt, Sperre  # noqa: E402
 import schnell  # noqa: E402
@@ -522,6 +522,8 @@ def eingabe(text: str, quelle: str) -> dict:
         namen = []
     jetzt = datetime.now()
     a = erkenne(text, jetzt, namen)
+    if a.art == "unklar" and schnell.ist_nachfrage(text, VERLAUF):
+        a = Absicht("frage", 0.8, titel=text, grund="Rückfrage zum Gespräch")
     if BUDGET and stufe2.noetig(a):                             # nur wenn die Regeln nicht sicher sind: Claude Haiku
         a = stufe2.deute(tresor, BUDGET, text, jetzt, namen, a, protokoll) or a
         melde_warnung()

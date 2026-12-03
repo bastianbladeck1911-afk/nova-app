@@ -53,6 +53,16 @@ class Schnell(unittest.TestCase):
         schnell.merke(d, "a\u2028b", "c")
         self.assertEqual(len(d.read_text(encoding="utf-8").splitlines()), 2)
 
+    def test_nachfrage(self):
+        d = Path(tempfile.mkdtemp()) / "v" / "verlauf.jsonl"
+        self.assertFalse(schnell.ist_nachfrage("Und ein hartes", d))
+        schnell.merke(d, "Wie lange kocht ein weiches Ei?", "Fünf Minuten.")
+        self.assertTrue(schnell.ist_nachfrage("Und ein hartes", d))
+        for t in ("Und schreib Anna eine Mail", "Und die Mülltonne muss raus", "Ein hartes", "Und erinnere mich daran"):
+            self.assertFalse(schnell.ist_nachfrage(t, d), t)
+        import time
+        self.assertFalse(schnell.ist_nachfrage("Und ein hartes", d, time.time() + 3600))
+
     def test_daten(self):
         t = schnell.daten_block("Ulm", None, [{"name": "Küche", "temperatur": 21.0, "geraete": [{"art": "light", "name": "Küche", "an": False}]}], datetime(2026, 12, 3, 20, 0))
         self.assertIn("Raum Küche: Küche: aus; Temperatur 21.0 °C", t)

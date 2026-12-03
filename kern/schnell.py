@@ -27,6 +27,24 @@ GLEICH_WEITER = re.compile(r"\b(nachrichten|schlagzeilen|öffnungszeit\w*|geöff
 HAUSFRAGE = re.compile(r"\b(\w*licht\w*|\w*lampe\w*|\w*zimmer\w*|küche|essen|wohnen|schlafen|raum|räume\w*|zuhause|daheim|\w*temperatur\w*|warm|kalt|grad|hell|dunkel)\b", re.I)
 EINE = threading.Lock()                             # nie zwei Fragen gleichzeitig bezahlen
 
+# „Und ein hartes“ kurz nach einer Antwort ist eine Rückfrage, auch ohne Fragezeichen
+ANSCHLUSS = re.compile(r"^(und|oder|aber|was ist mit|wie ist (es|das) (mit|bei)|wie sieht(\'s| es) (mit|bei))\b", re.I)
+KEINE_NACHFRAGE = re.compile(r"\b(erinner\w*|muss|müssen|vergessen|schreib\w*|schick\w*|send\w*|bestell\w*|buch\w*|lösch\w*|änder\w*|"
+                             r"trag\w*|mach\w*|schalt\w*|stell\w*|bau\w*|erstell\w*|plane?)\b", re.I)
+NACHFRAGE_FRIST = 10 * 60
+
+
+def ist_nachfrage(text: str, datei: Path, jetzt: float | None = None) -> bool:
+    t = text.strip()
+    if not ANSCHLUSS.match(t) or KEINE_NACHFRAGE.search(t) or len(t.split()) > 12:
+        return False
+    try:
+        letzte = json.loads(datei.read_text(encoding="utf-8").strip().split("\n")[-1])
+        return letzte["wer"] == "nova" and (jetzt or time.time()) - datetime.fromisoformat(letzte["zeit"]).timestamp() <= NACHFRAGE_FRIST
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        return False
+
+
 GRUND = """Du bist Nova, Bastis persönliche Assistentin. Antworte auf Deutsch, direkt und knapp: erst die Antwort in ein bis drei Sätzen,
 dann höchstens ein paar nützliche Details. Du hast hier KEINE Websuche und keine Werkzeuge und kannst nichts schalten oder anlegen.
 Antworte nur mit dem einen Wort WEITER, wenn die Antwort aktuelle Angaben aus dem Netz braucht (Nachrichten, Öffnungszeiten, Preise,
