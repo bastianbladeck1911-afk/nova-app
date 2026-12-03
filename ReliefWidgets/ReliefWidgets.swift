@@ -1,10 +1,11 @@
 // Nova auf dem Sperrbildschirm und in der Dynamic Island: woran Nova gerade arbeitet – und wann sie dich braucht.
-// Farben wie an der Wand: Blau = Nova arbeitet · Orange = Nova braucht dich.
+// Zeichen ist die Lichtfuge: warm = Nova arbeitet (sie füllt sich) · orange = Nova braucht dich · grün = fertig.
 import ActivityKit
 import SwiftUI
 import WidgetKit
 
-private let blau = Color(red: 0.5, green: 0.69, blue: 1)
+private let warm = Color(red: 1, green: 0.84, blue: 0.63)
+private let gruen = Color(red: 0.59, green: 0.86, blue: 0.63)
 private let ruf = Color(red: 1, green: 0.48, blue: 0.3)
 private let putz = Color(red: 27 / 255, green: 26 / 255, blue: 25 / 255)
 private let tinte = Color(red: 241 / 255, green: 236 / 255, blue: 228 / 255)
@@ -23,7 +24,7 @@ struct NovaArbeitLive: Widget {
                 .widgetURL(URL(string: "nova://auftrag/\(ctx.attributes.aid)"))
         } dynamicIsland: { ctx in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Zeichen(status: ctx.state.status).font(.title2).padding(.leading, 4) }
+                DynamicIslandExpandedRegion(.leading) { Fuge(s: ctx.state, breite: 44).padding(.leading, 6).padding(.top, 6) }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text(ctx.attributes.projekt).font(.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -33,23 +34,14 @@ struct NovaArbeitLive: Widget {
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
                 }
             } compactLeading: {
-                Zeichen(status: ctx.state.status)
+                Fuge(s: ctx.state, breite: 30).padding(.leading, 3)
             } compactTrailing: {
-                Text(kurz(ctx.state)).font(.caption2.weight(.bold)).lineLimit(1).frame(maxWidth: 70)
+                Rechts(s: ctx.state)
             } minimal: {
-                Zeichen(status: ctx.state.status)
+                Fuge(s: ctx.state, breite: 20)
             }
             .widgetURL(URL(string: "nova://auftrag/\(ctx.attributes.aid)"))
-            .keylineTint(ctx.state.status == "wartet" ? ruf : blau)
-        }
-    }
-
-    private func kurz(_ s: NovaArbeitAttributes.ContentState) -> String {
-        switch s.status {
-        case "laeuft": return "arbeitet"
-        case "wartet": return "Frage"
-        case "fehler": return "Fehler"
-        default: return "fertig"
+            .keylineTint(farbe(ctx.state.status))
         }
     }
 }
@@ -63,14 +55,53 @@ private func zeile(_ s: NovaArbeitAttributes.ContentState) -> String {
     }
 }
 
-struct Zeichen: View {
-    let status: String
+private func farbe(_ status: String) -> Color {
+    switch status {
+    case "laeuft": return warm
+    case "erledigt": return gruen
+    default: return ruf
+    }
+}
+
+/// Die Lichtfuge: eine dunkle Rille, in der das Licht steht. Beim Arbeiten bis zum Fortschritt, sonst ganz.
+struct Fuge: View {
+    let s: NovaArbeitAttributes.ContentState
+    var breite: CGFloat
     var body: some View {
-        switch status {
-        case "laeuft": Circle().fill(blau).frame(width: 12, height: 12).shadow(color: blau, radius: 5)
-        case "wartet": Circle().fill(ruf).frame(width: 12, height: 12).shadow(color: ruf, radius: 5)
-        case "fehler": Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(ruf)
-        default: Image(systemName: "checkmark").fontWeight(.heavy).foregroundStyle(tinte)
+        let anteil = s.status == "laeuft" ? CGFloat(min(100, max(0, s.prozent ?? 0))) / 100 : 1
+        ZStack(alignment: .leading) {
+            Capsule().fill(.white.opacity(0.14))
+            Capsule().fill(farbe(s.status))
+                .frame(width: max(6, (breite - 4) * anteil), height: 6)
+                .shadow(color: farbe(s.status).opacity(0.9), radius: 4)
+                .padding(.horizontal, 2)
+        }
+        .frame(width: breite, height: 10)
+        .accessibilityLabel(s.status == "laeuft" ? "Nova arbeitet" : s.status == "wartet" ? "Nova hat eine Frage" : s.status == "fehler" ? "Fehler" : "Fertig")
+    }
+}
+
+/// Rechte Seite der kompakten Insel: Prozent mit Ring, „Frage“, Haken oder „Fehler“.
+struct Rechts: View {
+    let s: NovaArbeitAttributes.ContentState
+    var body: some View {
+        switch s.status {
+        case "laeuft":
+            if let p = s.prozent {
+                HStack(spacing: 5) {
+                    Text("\(p) %").font(.caption2.weight(.bold)).monospacedDigit().foregroundStyle(tinte)
+                    ZStack {
+                        Circle().stroke(.white.opacity(0.18), lineWidth: 2.5)
+                        Circle().trim(from: 0, to: CGFloat(min(100, max(0, p))) / 100).stroke(warm, lineWidth: 2.5).rotationEffect(.degrees(-90))
+                    }
+                    .frame(width: 14, height: 14)
+                }
+            } else {
+                Text("arbeitet").font(.caption2.weight(.bold)).foregroundStyle(tinte)
+            }
+        case "wartet": Text("Frage").font(.caption2.weight(.heavy)).foregroundStyle(ruf)
+        case "fehler": Text("Fehler").font(.caption2.weight(.heavy)).foregroundStyle(ruf)
+        default: Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(gruen)
         }
     }
 }
@@ -81,7 +112,7 @@ struct SperrAnsicht: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Zeichen(status: s.status)
+                Fuge(s: s, breite: 34)
                 Text((s.status == "wartet" ? "WARTET AUF DICH" : s.status == "laeuft" ? "LÄUFT GERADE" : "NOVA") + " · " + a.projekt.uppercased())
                     .font(.system(size: 12, weight: .heavy)).kerning(1).foregroundStyle(s.status == "wartet" ? ruf : tinte.opacity(0.68)).lineLimit(1)
             }
