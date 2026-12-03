@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Zuhause: Raumname erhaben, jede Lampe eine Nische. Leuchtet die Nische in der Lampenfarbe, ist die Lampe an.
+/// Zuhause: Raumname leicht erhaben, jede Lampe eine Nische. Leuchtet die Nische in der Lampenfarbe, ist die Lampe an.
 /// Tippen schaltet · seitlich ziehen dimmt · halten öffnet.
 struct ZuhauseAnsicht: View {
     var welt: Welt
@@ -20,37 +20,9 @@ struct ZuhauseAnsicht: View {
             VStack(alignment: .leading, spacing: 0) {
                 Kopf(name: "Zuhause", stand: welt.hausStand)
 
-                if !welt.szenen.isEmpty {
-                    let reihen = stride(from: 0, to: welt.szenen.count, by: 3).map { Array(welt.szenen[$0..<min($0 + 3, welt.szenen.count)]) }
-                    ForEach(reihen.indices, id: \.self) { i in
-                        HStack(spacing: 9) {
-                            ForEach(reihen[i]) { s in
-                                let gilt = welt.beispiel ? welt.szeneGiltImBeispiel(s) : s.gilt
-                                Button {
-                                    guard !lage.wischt else { return }
-                                    welt.stelle(s)
-                                    Klopfen.an()
-                                } label: {
-                                    Pille(text: s.name, an: gilt, licht: .gewaehlt(id: s.id, an: gilt))
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityAddTraits(gilt ? .isSelected : [])
-                            }
-                        }
-                        .padding(.top, i == 0 ? 10 : 9)
-                    }
-                }
+                szenenReihen(freieSzenen, je: 4).padding(.top, freieSzenen.isEmpty ? 0 : 10)
 
-                ForEach(zeilen, id: \.first!.id) { zeile in
-                    if zeile.count == 2 {
-                        HStack(alignment: .top, spacing: 14) {
-                            raum(zeile[0], breite: (spalte - 14) / 2, gross: 48)
-                            raum(zeile[1], breite: (spalte - 14) / 2, gross: 48)
-                        }
-                    } else {
-                        raum(zeile[0], breite: spalte, gross: 62)
-                    }
-                }
+                ForEach(raeume) { r in raum(r, breite: spalte) }
 
                 if welt.raeume.isEmpty {
                     NovaSatz(text: welt.verbunden ? "Ich sehe gerade keine Lampen." : "Ich erreiche den Nova-Server gerade nicht.")
@@ -74,29 +46,49 @@ struct ZuhauseAnsicht: View {
         }
     }
 
-    /// Zwei halbe Räume hintereinander teilen sich eine Zeile.
-    private var zeilen: [[Raum]] {
-        var aus: [[Raum]] = []
-        var i = 0
-        while i < welt.raeume.count {
-            if welt.raeume[i].halb, i + 1 < welt.raeume.count, welt.raeume[i + 1].halb {
-                aus.append([welt.raeume[i], welt.raeume[i + 1]]); i += 2
-            } else {
-                aus.append([welt.raeume[i]]); i += 1
-            }
-        }
-        return aus
+    /// Feste Reihenfolge: erst wo man wohnt; Unbekanntes dahinter wie geliefert, reine Gerätesammlungen zuletzt.
+    private var raeume: [Raum] {
+        let folge = ["Wohnen", "Essen", "Küche", "Schlafen"]
+        func rang(_ r: Raum) -> Int { !r.lampen.isEmpty && r.lampen.allSatisfy(\.tv) ? folge.count + 1 : (folge.firstIndex(of: r.name) ?? folge.count) }
+        return welt.raeume.enumerated().sorted { (rang($0.element), $0.offset) < (rang($1.element), $1.offset) }.map(\.element)
     }
 
+    /// Szenen ohne (sichtbaren) Raum stehen oben, alle anderen unter ihrem Raum.
+    private var freieSzenen: [Szene] { welt.szenen.filter { s in !welt.raeume.contains { $0.name == s.raum } } }
+
     @ViewBuilder
-    private func raum(_ r: Raum, breite: CGFloat, gross: CGFloat) -> some View {
+    private func szenenReihen(_ szenen: [Szene], je: Int) -> some View {
+        let reihen = stride(from: 0, to: szenen.count, by: je).map { Array(szenen[$0..<min($0 + je, szenen.count)]) }
+        VStack(spacing: 9) {
+            ForEach(reihen.indices, id: \.self) { i in
+                HStack(spacing: 9) {
+                    ForEach(reihen[i]) { s in
+                        let gilt = welt.beispiel ? welt.szeneGiltImBeispiel(s) : s.gilt
+                        Button {
+                            guard !lage.wischt else { return }
+                            welt.stelle(s)
+                            Klopfen.an()
+                        } label: {
+                            Pille(text: s.name, an: gilt, licht: .gewaehlt(id: s.id, an: gilt))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(s.raum.isEmpty ? s.name : "\(s.raum) \(s.name)")
+                        .accessibilityAddTraits(gilt ? .isSelected : [])
+                    }
+                }
+            }
+        }
+    }
+
+    /// Ein Raum: Name, Lampen im Zweierraster (eine übrige Kachel nimmt die ganze Breite), darunter seine Szenen.
+    @ViewBuilder
+    private func raum(_ r: Raum, breite: CGFloat) -> some View {
         let lampen = r.lampen.filter { !$0.tv }
-        let reihen = stride(from: 0, to: lampen.count, by: 3).map { Array(lampen[$0..<min($0 + 3, lampen.count)]) }
+        let reihen = stride(from: 0, to: lampen.count, by: 2).map { Array(lampen[$0..<min($0 + 2, lampen.count)]) }
+        let szenen = welt.szenen.filter { $0.raum == r.name }
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .bottom, spacing: 12) {
-                Erhaben(text: r.name.uppercased(), groesse: gross, laufweite: gross * 0.01, hoehe: gross * 0.9,
-                        platz: breite - infoBreite(r))
-                    .padding(.leading, -gross * 0.04)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Raumname(name: lampen.isEmpty && !r.lampen.isEmpty ? "Geräte" : r.name)
                 Spacer(minLength: 0)
                 if !r.info.isEmpty {
                     HStack(spacing: 6) {
@@ -104,38 +96,33 @@ struct ZuhauseAnsicht: View {
                         Text(r.info).font(Schrift.neben).foregroundStyle(Farbe.tinte2).lineLimit(1)
                     }
                     .fixedSize()
-                    .padding(.bottom, 6)
                 }
             }
+            .padding(.bottom, 1)
             ForEach(reihen.indices, id: \.self) { i in
-                HStack(alignment: .top, spacing: 9) {
-                    ForEach(reihen[i]) { l in kachel(l) }
+                HStack(alignment: .top, spacing: 10) {
+                    // Heißt die einzige Lampe wie der Raum, steht dort nur „Licht“
+                    ForEach(reihen[i]) { l in kachel(l, name: lampen.count == 1 && l.kurz == r.name ? "Licht" : l.kurz) }
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, i == 0 ? 8 : 9)
+                .padding(.top, i == 0 ? 8 : 10)
             }
-            ForEach(r.lampen.filter { $0.tv }) { l in kachel(l).fixedSize(horizontal: false, vertical: true).padding(.top, 9) }
+            ForEach(r.lampen.filter { $0.tv }) { l in kachel(l, name: l.kurz).fixedSize(horizontal: false, vertical: true).padding(.top, 9) }
+            if !szenen.isEmpty { szenenReihen(szenen, je: 3).padding(.top, 9) }
         }
         .frame(width: breite, alignment: .leading)
-        .padding(.top, 18)
-    }
-
-    /// Platz, den die Info rechts neben dem Raumnamen braucht
-    private func infoBreite(_ r: Raum) -> CGFloat {
-        guard !r.info.isEmpty else { return 0 }
-        let b = (r.info as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 14, weight: .medium)]).width
-        return ceil(b) + (r.meldet ? 13 : 0) + 28      // Text, Punkt, Abstand und etwas Luft, damit die Info nie abgeschnitten wird
+        .padding(.top, 22)
     }
 
     /// NISCHE = Taste. Tippen schaltet, seitlich ziehen dimmt, halten öffnet das Detailblatt.
-    private func kachel(_ l: Lampe) -> some View {
+    private func kachel(_ l: Lampe, name: String) -> some View {
         let matt = l.an && !l.tv && l.hell < 50
         let tinte = l.an ? (matt || l.tv ? Farbe.tinte : Farbe.anTinte) : Farbe.tinte2
         let stand = !l.erreichbar ? "Nicht erreichbar" : (!l.an ? "Aus" : (l.tv ? "An" : "\(l.hell) %"))
         return Group {
             if l.tv {
                 HStack {
-                    Text(l.kurz).font(.system(size: 16, weight: .bold)).kerning(-0.24).lineLimit(1)
+                    Text(name).font(.system(size: 16, weight: .bold)).kerning(-0.24).lineLimit(1)
                     Spacer(minLength: 8)
                     Text(stand).font(Schrift.neben).monospacedDigit().opacity(0.75)
                 }
@@ -143,7 +130,7 @@ struct ZuhauseAnsicht: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     // Namen werden nie abgeschnitten: lieber zwei Zeilen und etwas kleiner
-                    Text(l.kurz).font(.system(size: 16, weight: .bold)).kerning(-0.24).lineLimit(2).minimumScaleFactor(0.72)
+                    Text(name).font(.system(size: 16, weight: .bold)).kerning(-0.24).lineLimit(2).minimumScaleFactor(0.72)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Text(stand).font(Schrift.neben).monospacedDigit().opacity(0.75).lineLimit(1)
                 }
@@ -192,6 +179,20 @@ struct ZuhauseAnsicht: View {
             guard l.dimmbar else { return }
             welt.dimme(l.id, auf: l.hell + (richtung == .increment ? 10 : -10), fertig: true)
         }
+    }
+}
+
+/// Raumname: klein, hell und gut lesbar, mit einem Hauch Relief – die Lampen bleiben die Hauptsache.
+struct Raumname: View {
+    let name: String
+    var body: some View {
+        Text(name.uppercased())
+            .font(.system(size: 20, weight: .heavy)).kerning(1.6)
+            .foregroundStyle(Farbe.tinte)
+            .shadow(color: .black.opacity(0.35), radius: 1.5, y: 2)
+            .shadow(color: .white.opacity(0.12), radius: 0, y: -1)
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
