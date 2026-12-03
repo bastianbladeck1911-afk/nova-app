@@ -39,7 +39,7 @@ workflows:
           grep -E "error:|BUILD (SUCCEEDED|FAILED)" -A2 out/geraet-xcodebuild.log | head -80 || true
           test $status -eq 0 || { tail -40 out/geraet-xcodebuild.log; exit 1; }
           app=build-geraet/Build/Products/Release-iphoneos/Relief.app
-          test -x "$app/Relief" && test -f "$app/default.metallib" && test -d "$app/Watch/ReliefUhr.app"
+          test -x "$app/Relief" && test -f "$app/default.metallib" && test -d "$app/Watch/ReliefUhr.app" && test -d "$app/PlugIns/ReliefWidgets.appex"
           {
             echo "Version $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist") ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist"))"
             echo "Gerätefamilien $(/usr/libexec/PlistBuddy -c 'Print :UIDeviceFamily' "$app/Info.plist" | tr -d '\n ')"

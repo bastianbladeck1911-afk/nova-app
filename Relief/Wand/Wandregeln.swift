@@ -24,6 +24,8 @@ enum Farbe {
     static let tinte3 = paar(rgb(27, 25, 21, 0.48), rgb(241, 236, 228, 0.44))
     /// Schrift auf einer leuchtenden Lampenkachel
     static let anTinte = Color(rgb(26, 20, 12))
+    /// Mulde auf einer Scheibe vor der Wand (Detailblatt): dunkel = aus
+    static let mulde = paar(rgb(60, 48, 34, 0.11), rgb(0, 0, 0, 0.36))
     /// Orange: Nova spricht, hört zu oder braucht dich
     static let akzent = paar(rgb(196, 56, 15), rgb(255, 122, 77))
     /// Blau: Nova arbeitet

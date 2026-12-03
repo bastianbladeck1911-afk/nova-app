@@ -13,11 +13,12 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
+    NOVA_URL: ""
 targets:
   Relief:
     type: application
     platform: iOS
-    sources: [Relief]
+    sources: [Relief, Gemeinsam]
     info:
       path: Relief/Info.plist
       properties:
@@ -26,10 +27,21 @@ targets:
         CFBundleLocalizations: [de]
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NovaURL: "$(NOVA_URL)"
         UILaunchScreen: {}
         ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIBackgroundModes: [remote-notification]
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
+        CFBundleURLTypes:
+          - CFBundleURLName: de.basti.nova
+            CFBundleURLSchemes: [nova]
+        NSMicrophoneUsageDescription: "Damit du Nova einfach etwas sagen kannst. Nova speichert keine Aufnahmen."
+        NSSpeechRecognitionUsageDescription: "Nova macht aus dem, was du sagst, Text – wenn möglich direkt auf dem Gerät."
+        NSCalendarsFullAccessUsageDescription: "Nova zeigt deine Termine von heute und trägt Termine ein, um die du bittest."
+        NSRemindersFullAccessUsageDescription: "Nova zeigt deine offenen Erinnerungen und legt Erinnerungen an, um die du bittest."
     settings:
       base:
         PRODUCT_NAME: Relief
@@ -37,8 +49,29 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
         MTL_FAST_MATH: YES
+        CODE_SIGN_ENTITLEMENTS: Relief/Nova.entitlements
     dependencies:
       - target: ReliefUhr
+      - target: ReliefWidgets
+  ReliefWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [ReliefWidgets, Gemeinsam]
+    info:
+      path: ReliefWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Nova
+        CFBundleDevelopmentRegion: de
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_NAME: ReliefWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: de.basti.nova.NovaWidgets
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
   ReliefUhr:
     type: application
     platform: watchOS
@@ -52,6 +85,7 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         WKApplication: true
         WKCompanionAppBundleIdentifier: de.basti.nova
+        NSMicrophoneUsageDescription: "Damit du Nova auf der Uhr einfach etwas sagen kannst."
     settings:
       base:
         PRODUCT_NAME: ReliefUhr

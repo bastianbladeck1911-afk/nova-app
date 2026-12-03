@@ -341,9 +341,14 @@ final class WandZeichner: NSObject, MTKViewDelegate {
                 licht("tab", x, cy, 22, F.weiss, dunkel ? 0.34 : 0.1, 40, nische: SIMD4<Float>(x, cy, hw, hh),
                       glut: SIMD4<Float>(e.x, e.y, e.z, dunkel ? 0.55 : 0.9), tempo: 9, gleitet: s.gleitet)
 
-            case .sprechtaste:
-                licht("mik", cx, cy, 14, F.ruf * (dunkel ? 1 : 0.8), dunkel ? 1.05 : 0.5, 40, nische: kasten,
+            case .sprechtaste(let pegel, let hoert):
+                licht("mik", cx, cy, 14 + 10 * pegel, F.ruf * (dunkel ? 1 : 0.8), (dunkel ? 1.05 : 0.5) * (1 + (hoert ? 0.4 : 0) + pegel * 1.6),
+                      40 + (hoert ? 40 : 0) + 110 * pegel, nische: kasten,
                       glut: dunkel ? SIMD4<Float>(0.98, 0.42, 0.24, 1) : SIMD4<Float>(0.82, 0.27, 0.1, 1), tempo: 16, gleitet: s.gleitet)
+
+            case .ruf(let id):
+                licht("ja" + id, cx, cy - 4, 14, dunkel ? F.ruf : F.ruf * 0.3, dunkel ? 0.7 : 0.4, 40, nische: kasten,
+                      glut: dunkel ? SIMD4<Float>(0.92, 0.4, 0.22, 1) : SIMD4<Float>(0.8, 0.27, 0.1, 1), tempo: 8, gleitet: s.gleitet)
             }
         }
     }

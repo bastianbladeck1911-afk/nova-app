@@ -23,8 +23,10 @@ enum Licht: Equatable {
     case gewaehlt(id: String, an: Bool)
     /// Weiß in der Leiste: hier bist du. Gleitet zum gewählten Reiter.
     case reiter
-    /// Orange: Sprechtaste
-    case sprechtaste
+    /// Orange: Sprechtaste. Beim Zuhören wird das Licht mit der Stimme heller.
+    case sprechtaste(pegel: Float, hoert: Bool)
+    /// Orange in einer Antwort-Pille: Nova braucht dich
+    case ruf(id: String)
 }
 
 struct Streiflicht: Equatable {
@@ -39,6 +41,7 @@ struct Streiflicht: Equatable {
 
     static let held = Streiflicht(schluessel: "held", seite: -0.55, unten: 26, z: 46, dunkel: 1.5, hell: 0.3, weite: 210, auftakt: true)
     static let titel = Streiflicht(schluessel: "titel", seite: -0.2, unten: 18, z: 36, dunkel: 1.2, hell: 0.28, weite: 150)
+    static let wort = Streiflicht(schluessel: "wort", seite: -0.3, unten: 18, z: 64, dunkel: 1.5, hell: 0.2, weite: 210)
     static let zahl = Streiflicht(schluessel: "zahl", seite: -0.5, unten: 24, z: 44, dunkel: 1.4, hell: 0.3, weite: 200)
 }
 

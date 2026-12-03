@@ -22,37 +22,27 @@ enum Bereichswahl: String, CaseIterable, Identifiable {
 }
 
 /// Leiste: vier Reiter in einer Mulde, das weiße Licht steht beim gewählten; daneben die Sprechtaste im orangen Licht.
+/// Beim Zuhören bleibt nur „Abbrechen“, die Sprechtaste wird zur Fertig-Taste.
 struct Leiste: View {
     @Binding var wahl: Bereichswahl
     var punktBeiAuftraegen: Bool
+    var hoert: Bool
+    var pegel: Float
     var sprechen: () -> Void
+    var abbrechen: () -> Void
 
     var body: some View {
         HStack(spacing: 11) {
             HStack(spacing: 2) {
-                ForEach(Bereichswahl.allCases) { b in
-                    Button {
-                        guard wahl != b else { return }
-                        wahl = b
-                        Klopfen.reiter()
-                    } label: {
-                        VStack(spacing: 2) {
-                            Image(systemName: b.zeichen).font(.system(size: 18, weight: .semibold)).frame(height: 22)
-                            Text(b.name).font(.system(size: 10.5, weight: .bold)).lineLimit(1)
-                        }
-                        .foregroundStyle(wahl == b ? Farbe.tinte : Farbe.tinte2)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .overlay(alignment: .top) {
-                            if b == .auftraege && punktBeiAuftraegen {
-                                Circle().fill(Farbe.akzent).frame(width: 8, height: 8).offset(x: 13, y: 5)
-                            }
-                        }
-                        .background { if wahl == b { Color.clear.wandLicht(.reiter) } }
-                        .contentShape(Capsule())
+                if hoert {
+                    Button(action: abbrechen) {
+                        Text("Abbrechen").font(.system(size: 16, weight: .bold)).foregroundStyle(Farbe.tinte)
+                            .padding(.horizontal, 24).frame(maxHeight: .infinity).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(b.name)
-                    .accessibilityAddTraits(wahl == b ? .isSelected : [])
+                    Spacer(minLength: 0)
+                } else {
+                    ForEach(Bereichswahl.allCases) { b in reiter(b) }
                 }
             }
             .padding(6)
@@ -61,15 +51,44 @@ struct Leiste: View {
             .nische(radius: 31)
 
             Button(action: sprechen) {
-                Image(systemName: "mic")
-                    .font(.system(size: 23, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 62, height: 62)
-                    .nische(radius: 31, licht: .sprechtaste)
-                    .contentShape(Circle())
+                Group {
+                    if hoert {
+                        RoundedRectangle(cornerRadius: 5).fill(.white).frame(width: 18, height: 18)
+                    } else {
+                        Image(systemName: "mic").font(.system(size: 23, weight: .semibold)).foregroundStyle(.white)
+                    }
+                }
+                .frame(width: 62, height: 62)
+                .nische(radius: 31, licht: .sprechtaste(pegel: pegel, hoert: hoert))
+                .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Sprechen")
+            .accessibilityLabel(hoert ? "Fertig, senden" : "Sprechen")
         }
+    }
+
+    private func reiter(_ b: Bereichswahl) -> some View {
+        Button {
+            guard wahl != b else { return }
+            wahl = b
+            Klopfen.reiter()
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: b.zeichen).font(.system(size: 18, weight: .semibold)).frame(height: 22)
+                Text(b.name).font(.system(size: 10.5, weight: .bold)).lineLimit(1)
+            }
+            .foregroundStyle(wahl == b ? Farbe.tinte : Farbe.tinte2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .top) {
+                if b == .auftraege && punktBeiAuftraegen {
+                    Circle().fill(Farbe.akzent).frame(width: 8, height: 8).offset(x: 13, y: 5)
+                }
+            }
+            .background { if wahl == b { Color.clear.wandLicht(.reiter) } }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(b.name)
+        .accessibilityAddTraits(wahl == b ? .isSelected : [])
     }
 }

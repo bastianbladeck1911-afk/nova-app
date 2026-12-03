@@ -7,6 +7,7 @@
   POST /kern/antwort                 {"pid", "text", "quelle"} → Antwort auf eine Rückfrage
   POST /kern/geraet, /kern/live      Anmeldung für Mitteilungen und Live-Aktivität
   POST /kern/frage                   {"text"} → Antwort als Ereignisstrom
+  GET  /kern/wartung                 Funde aus der Wartung (vorerst immer leer)
   GET  /kern/gesund                  nur vom Nova-Server selbst
 
 Der Kern läuft dauerhaft und spricht ohne Prozessstart mit dem Tresor (Zugänge bleiben dort). Aufträge und Fragen
@@ -454,6 +455,10 @@ class Behandler(http.server.BaseHTTPRequestHandler):
                 if s["marke"] != kenne or time.time() >= ende:
                     return self._sende(200, s)
                 time.sleep(0.7)
+        if teile.path == "/kern/wartung":
+            # Wartung: vorerst leer. Es laufen keine Prüfungen; welche es geben soll, wird später entschieden.
+            # Ein Fund hat: id, titel, kurz, dringlichkeit (hinweis | bald | dringend), zeit und optional beheben (Kennung einer festen Abhilfe).
+            return self._sende(200, {"funde": []})
         self._sende(404, {"fehler": "Nicht gefunden"})
 
     def do_POST(self):

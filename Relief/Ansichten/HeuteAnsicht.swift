@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Heute: der nächste Termin steht erhaben in der Wand, darunter was danach kommt.
 struct HeuteAnsicht: View {
-    @Bindable var welt: Beispielwelt
+    var welt: Welt
     let lage: Wandlage
     let minuten: Int
     let datum: Date
@@ -15,7 +15,7 @@ struct HeuteAnsicht: View {
     }
 
     private var wann: String {
-        guard let n = naechster else { return "heute ist nichts mehr" }
+        guard let n = naechster else { return "nichts mehr geplant" }
         if n.laeuft { return "bis " + uhrzeit(n.termin.bis) }
         let in_ = n.termin.von - minuten
         if in_ < 60 { return "in \(in_) Min" }
@@ -30,12 +30,20 @@ struct HeuteAnsicht: View {
         return fertig > 0 ? "\(offen) offen · \(fertig) erledigt" : "\(offen) offen"
     }
 
+    /// Nova spricht: ein Satz zur Lage, nur wenn es etwas zu sagen gibt.
+    private var satz: String? {
+        if !welt.wetter.isEmpty { return welt.wetter }
+        if !welt.verbunden { return "Ich erreiche den Nova-Server gerade nicht. Termine und Erinnerungen stimmen trotzdem." }
+        if welt.wartetAufDich { return "Ein Auftrag wartet auf deine Antwort." }
+        return nil
+    }
+
     private var datumText: String {
         datum.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "de_DE")))
     }
 
     private func etikett(_ n: (termin: Termin, laeuft: Bool)?) -> String {
-        guard let n else { return "Morgen früh" }
+        guard let n else { return "Heute" }
         return n.laeuft ? "Jetzt" : "Als Nächstes"
     }
 
@@ -49,18 +57,19 @@ struct HeuteAnsicht: View {
                 Abschnitt(titel: etikett(n), stand: wann)
 
                 // ERHABEN: die Uhrzeit des nächsten Termins, im weißen Licht
-                Erhaben(text: n.map { uhrzeit($0.termin.von) } ?? "09:00", groesse: 128, laufweite: -3, hoehe: 118, platz: spalte, licht: .streif(.held))
+                Erhaben(text: uhrzeit(n?.termin.von ?? minuten), groesse: 128, laufweite: -3, hoehe: 118, platz: spalte, licht: .streif(.held))
                     .padding(.top, 2)
                     .padding(.leading, -5)
-                Text(n?.termin.titel ?? "Zahnarzt")
+                Text(n?.termin.titel ?? "Freie Zeit")
                     .font(Schrift.haupt).kerning(-0.7).foregroundStyle(Farbe.tinte)
                     .padding(.top, 6)
-                Text(n?.termin.ort ?? "Dr. Weber")
+                Text(n?.termin.ort ?? "")
                     .font(.system(size: 15, weight: .medium)).foregroundStyle(Farbe.tinte2)
                     .padding(.top, 1)
-                NovaSatz(text: n == nil ? "Morgen früh Frost: fünf Minuten zum Kratzen einplanen." : "4°. \(welt.wetter). Pack fürs Training die Jacke ein.")
-                    .padding(.top, 12)
-                    .padding(.bottom, 24)
+                if let satz {
+                    NovaSatz(text: satz).padding(.top, 12)
+                }
+                Color.clear.frame(height: 24)
 
                 if !rest.isEmpty {
                     Abschnitt(titel: "Danach", stand: rest.count == 1 ? "1 Termin" : "\(rest.count) Termine")
@@ -78,12 +87,12 @@ struct HeuteAnsicht: View {
                 }
 
                 Abschnitt(titel: "Erinnerungen", stand: erinnerungsStand)
-                ForEach($welt.erinnerungen) { $e in
+                ForEach(welt.erinnerungen) { e in
                     if !e.erledigt || e.id == ebenErledigt {
                         Button {
-                            e.erledigt.toggle()
-                            ebenErledigt = e.erledigt ? e.id : nil
-                            e.erledigt ? Klopfen.an() : Klopfen.aus()
+                            welt.hakeAb(e.id)
+                            ebenErledigt = e.erledigt ? nil : e.id
+                            e.erledigt ? Klopfen.aus() : Klopfen.an()
                         } label: {
                             HStack(spacing: 12) {
                                 Haken(voll: e.erledigt)
@@ -113,12 +122,12 @@ struct HeuteAnsicht: View {
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
                                 Text(h.titel).font(Schrift.zeile).kerning(-0.16).lineLimit(1).foregroundStyle(Farbe.tinte)
                                 Spacer(minLength: 0)
-                                Text(prozent(h.anteil)).font(Schrift.neben).monospacedDigit().foregroundStyle(Farbe.tinte2)
+                                Text(h.rest.isEmpty ? prozent(h.anteil) : prozent(h.anteil) + " · " + h.rest).font(Schrift.neben).monospacedDigit().foregroundStyle(Farbe.tinte2)
                             }
                             .padding(.top, 2)
                             // RILLE mit blauem Licht: Nova arbeitet
                             Color.clear.frame(height: 12)
-                                .nische(tiefe: Tiefe.rille, radius: 6, licht: .balken(id: "heute", anteil: Float(h.anteil), ruft: h.zustand == .frage, an: true))
+                                .nische(tiefe: Tiefe.rille, radius: 6, licht: .balken(id: "heute", anteil: Float(h.anteil), ruft: h.zustand == .frage, an: h.zustand == .laeuft || h.zustand == .frage))
                                 .padding(.top, 8)
                                 .padding(.bottom, 6)
                         }
@@ -130,5 +139,5 @@ struct HeuteAnsicht: View {
         }
     }
 
-    @State private var ebenErledigt: UUID? = nil
+    @State private var ebenErledigt: String? = nil
 }
