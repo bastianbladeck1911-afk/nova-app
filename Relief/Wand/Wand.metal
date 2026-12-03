@@ -215,7 +215,7 @@ fragment float4 wand_bild(Ecke ein [[stage_in]],
                 float innen = stufe(1.5 * dpr, -3.5 * dpr, s) * tief;
                 float3 boden = nacht
                     ? alb * e.rgb * (0.5 + 2.4 * k) * (0.72 + 0.45 * mitte) + e.rgb * (0.22 * k)
-                    : alb * mix(float3(1.0), e.rgb, 0.5 + 0.4 * k) * (0.8 + 0.32 * k) * (0.9 + 0.16 * mitte) + e.rgb * (0.05 * k);
+                    : alb * mix(float3(1.0), e.rgb, 0.72) * (0.74 + 0.42 * k) * (0.9 + 0.16 * mitte) + e.rgb * (0.05 * k);
                 col = mix(col, boden, innen * (0.3 + 0.7 * k));
                 float kante = stufe(0.12, 0.55, length(n.xy)) * stufe(7.0 * dpr, 0.0, abs(s + 1.0 * dpr));
                 col += e.rgb * kante * k * (nacht ? 0.55 : 0.3);
@@ -227,7 +227,8 @@ fragment float4 wand_bild(Ecke ein [[stage_in]],
         } else if (r.z > 0.0 && tief > 0.0) {
             float2 a2 = abs(p - r.xy) - r.zw;
             if (max(a2.x, a2.y) < 2.0 * dpr) {
-                float s = kasten(p - r.xy, r.zw, min(r.z, r.w));
+                float ecke = u.lt[i].y > 0.0 ? min(u.lt[i].y, min(r.z, r.w)) : min(r.z, r.w);   // ohne Angabe: Pille
+                float s = kasten(p - r.xy, r.zw, ecke);
                 float4 e = u.le[i];
                 float innen = stufe(1.5 * dpr, -3.5 * dpr, s) * e.a * tief;
                 col = mix(col, e.rgb * (0.9 + 0.12 * putz) * (0.86 + 0.14 * n.z) + col * 0.18, innen);

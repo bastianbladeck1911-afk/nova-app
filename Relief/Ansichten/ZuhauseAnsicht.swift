@@ -107,7 +107,7 @@ struct ZuhauseAnsicht: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, i == 0 ? 8 : 9)
             }
-            ForEach(r.lampen.filter { $0.tv }) { l in kachel(l).padding(.top, 9) }
+            ForEach(r.lampen.filter { $0.tv }) { l in kachel(l).fixedSize(horizontal: false, vertical: true).padding(.top, 9) }
         }
         .frame(width: breite, alignment: .leading)
         .padding(.top, 18)
@@ -148,7 +148,7 @@ struct ZuhauseAnsicht: View {
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         // Lampenfarbe = Lampe. Der Fernseher ist keine Lampe: er zeigt „an“ mit dem weißen Licht, nie mit Blau (Blau = Nova arbeitet).
-        .nische(radius: 18, licht: l.tv ? .gewaehlt(id: l.id, an: l.an) : .lampe(id: l.id, farbe: l.rgb, hell: Float(l.hell) / 100, an: l.an, radius: 18))
+        .nische(radius: 18, licht: l.tv ? .gewaehlt(id: l.id, an: l.an, radius: 18) : .lampe(id: l.id, farbe: l.rgb, hell: Float(l.hell) / 100, an: l.an, radius: 18))
         .contentShape(RoundedRectangle(cornerRadius: 18))
         .onTapGesture {
             welt.schalte(l.id)

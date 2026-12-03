@@ -22,8 +22,8 @@ enum Bereichswahl: String, CaseIterable, Identifiable {
 }
 
 /// Leiste: aus der Wand geprägt wie die große Uhrzeit. Der gewählte Reiter ist in die Platte gedrückt und steht im weißen Licht;
-/// daneben, ebenfalls erhaben, die Sprechtaste im orangen Licht.
-/// Beim Zuhören bleibt nur „Abbrechen“, die Sprechtaste wird zur Fertig-Taste.
+/// daneben, in Ruhe ebenfalls erhaben, die Sprechtaste im orangen Licht.
+/// Beim Zuhören bleibt nur „Abbrechen“, die Sprechtaste wird zur eingedrückten Fertig-Taste.
 struct Leiste: View {
     @Binding var wahl: Bereichswahl
     var punktBeiAuftraegen: Bool
@@ -59,8 +59,9 @@ struct Leiste: View {
                         Image(systemName: "mic").font(.system(size: 23, weight: .semibold)).foregroundStyle(.white)
                     }
                 }
-                .frame(width: 52, height: 52)
-                .nische(radius: 26, licht: .sprechtaste(pegel: pegel, hoert: hoert))
+                // In Ruhe erhaben mit Rand; während der Aufnahme füllt die Mulde die ganze Taste: eingedrückt
+                .frame(width: hoert ? 62 : 52, height: hoert ? 62 : 52)
+                .nische(radius: hoert ? 31 : 26, licht: .sprechtaste(pegel: pegel, hoert: hoert))
                 .frame(width: 62, height: 62)
                 .platte(radius: 31)
                 .contentShape(Circle())

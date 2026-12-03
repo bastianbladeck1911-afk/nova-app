@@ -275,7 +275,7 @@ final class WandZeichner: NSObject, MTKViewDelegate {
     /// Ein Licht anmelden. Ort und Nische in Bildschirmpunkten.
     @discardableResult
     private func licht(_ schluessel: String, _ x: Float, _ y: Float, _ z: Float, _ c: SIMD3<Float>, _ soll: Float, _ weite: Float,
-                       nische: SIMD4<Float>? = nil, glut: SIMD4<Float> = .zero, tempo: Float = 6, lampenradius: Float? = nil, gleitet: Bool) -> Float {
+                       nische: SIMD4<Float>? = nil, glut: SIMD4<Float> = .zero, tempo: Float = 6, lampenradius: Float? = nil, eckradius: Float? = nil, gleitet: Bool) -> Float {
         let v = nah(ist[schluessel] ?? 0, soll, tempo, ruhig: ruhig)
         ist[schluessel] = v
         guard v >= 0.003, anzahl < WandZeichner.maxLichter else { return v }
@@ -289,7 +289,7 @@ final class WandZeichner: NSObject, MTKViewDelegate {
             lr[n] = 0; lr[n + 1] = 0; lr[n + 2] = 0; lr[n + 3] = 0
             le[n] = 0; le[n + 1] = 0; le[n + 2] = 0; le[n + 3] = 0
         }
-        lt[n] = lampenradius == nil ? 0 : 1; lt[n + 1] = (lampenradius ?? 0) * pixel; lt[n + 2] = 0; lt[n + 3] = 0
+        lt[n] = lampenradius == nil ? 0 : 1; lt[n + 1] = (lampenradius ?? eckradius ?? 0) * pixel; lt[n + 2] = 0; lt[n + 3] = 0
         anzahl += 1
         return v
     }
@@ -331,10 +331,10 @@ final class WandZeichner: NSObject, MTKViewDelegate {
                 licht("b" + id, links + breite, cy, 9, dunkel ? c : c * 0.5, an ? (dunkel ? 0.95 : 0.5) : 0, 34,
                       nische: SIMD4<Float>(links + breite / 2, cy, breite / 2, hh), glut: SIMD4<Float>(e.x, e.y, e.z, min(1, v * 2.4)), gleitet: s.gleitet)
 
-            case .gewaehlt(let id, let an):
+            case .gewaehlt(let id, let an, let radius):
                 let e = F.weiss * (dunkel ? 0.5 : 1)
                 licht("g" + id, cx, cy, 12, F.weiss, an ? (dunkel ? 0.3 : 0.12) : 0, 30, nische: kasten,
-                      glut: SIMD4<Float>(e.x, e.y, e.z, dunkel ? 0.5 : 0.85), tempo: 8, gleitet: s.gleitet)
+                      glut: SIMD4<Float>(e.x, e.y, e.z, dunkel ? 0.5 : 0.85), tempo: 8, eckradius: radius, gleitet: s.gleitet)
 
             case .reiter:
                 let x = reiterX.map { nah($0, cx, 12, ruhig: ruhig) } ?? cx

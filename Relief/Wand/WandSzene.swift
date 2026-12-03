@@ -22,7 +22,7 @@ enum Licht: Equatable {
     /// Blau: Nova arbeitet · Orange: Nova braucht dich. Füllt die Rille bis zum Anteil.
     case balken(id: String, anteil: Float, ruft: Bool, an: Bool)
     /// Weiß in einer Pille: diese Auswahl gilt gerade
-    case gewaehlt(id: String, an: Bool)
+    case gewaehlt(id: String, an: Bool, radius: Float? = nil)
     /// Weiß in der Leiste: hier bist du. Gleitet zum gewählten Reiter.
     case reiter
     /// Orange: Sprechtaste. Beim Zuhören wird das Licht mit der Stimme heller.
