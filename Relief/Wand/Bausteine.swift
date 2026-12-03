@@ -79,7 +79,10 @@ struct NovaSatz: View {
     let text: String
     /// Verweise „[Name](Adresse)“ erscheinen als antippbarer Name; Zeilenumbrüche bleiben
     private var satz: AttributedString {
-        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+        guard var s = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else { return AttributedString(text) }
+        // Antworten können aus Webrecherchen stammen: nur Webseiten sind antippbar, nie Anruf, Kurzbefehl oder andere Apps
+        for lauf in s.runs where lauf.link != nil && lauf.link?.scheme?.lowercased() != "https" { s[lauf.range].link = nil }
+        return s
     }
     var body: some View {
         Text(satz)
