@@ -90,6 +90,7 @@ struct HeuteAnsicht: View {
                 ForEach(welt.erinnerungen) { e in
                     if !e.erledigt || e.id == ebenErledigt {
                         Button {
+                            guard !lage.wischt else { return }
                             welt.hakeAb(e.id)
                             ebenErledigt = e.erledigt ? nil : e.id
                             e.erledigt ? Klopfen.aus() : Klopfen.an()

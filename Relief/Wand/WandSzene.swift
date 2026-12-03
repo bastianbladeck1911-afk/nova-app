@@ -167,6 +167,9 @@ final class Wandlage {
     var gerollt = Date.distantPast
     /// Blättert gerade oder eben noch: eine Berührung gilt dann dem Blättern, nicht den Lampen
     var blaettert: Bool { Date().timeIntervalSince(gerollt) < 0.35 }
+    /// Zuletzt wurde seitlich über die Wand gewischt: Tasten unter dem Finger lösen dann nicht aus
+    var gewischt = Date.distantPast
+    var wischt: Bool { Date().timeIntervalSince(gewischt) < 0.8 }
     var beiAenderung: (() -> Void)?
     func rolle(_ wert: CGFloat) {
         guard wert != rollen else { return }

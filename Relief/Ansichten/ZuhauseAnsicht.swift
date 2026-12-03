@@ -27,6 +27,7 @@ struct ZuhauseAnsicht: View {
                             ForEach(reihen[i]) { s in
                                 let gilt = welt.beispiel ? welt.szeneGiltImBeispiel(s) : s.gilt
                                 Button {
+                                    guard !lage.wischt else { return }
                                     welt.stelle(s)
                                     Klopfen.an()
                                 } label: {

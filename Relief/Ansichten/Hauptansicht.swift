@@ -29,7 +29,9 @@ struct Hauptansicht: View {
                 }
                 .padding(.top, 6)
                 // Wischen auf der Wand wechselt den Bereich. Ziehen auf einer Lampennische dimmt und zählt hier nicht.
-                .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { g in
+                .simultaneousGesture(DragGesture(minimumDistance: 24).onChanged { g in
+                    if abs(g.translation.width) > abs(g.translation.height) * 1.5 { lage.gewischt = Date() }
+                }.onEnded { g in
                     let dx = g.translation.width, dy = g.translation.height
                     guard !ohr.hoert, abs(dx) > 70, abs(dx) > abs(dy) * 2.2, Date().timeIntervalSince(lage.gedimmt) > 0.5 else { return }
                     let alle = Bereichswahl.allCases
