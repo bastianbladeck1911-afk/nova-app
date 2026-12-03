@@ -33,7 +33,7 @@ ALLWORT = re.compile(r"\b(alle[sn]?|überall|ganze[nsm]? (haus|wohnung)|komplett
 ARBEIT = re.compile(r"\b(lösch\w*|absag\w*|abgesagt|sag\w* .*\bab|fällt .*\baus|ausgefallen|verschieb\w*|verschoben|verleg\w*|storn\w*|"
                     r"streich\w*|gestrichen|entfern\w*|änder\w*|schick\w*|send\w*|schreib\w*|mail\w*|bestell\w*|such\w*|find\w*)\b")
 PFLICHT = re.compile(r"\b(muss|müssen|sollte|sollten|vergessen|dran denken|daran denken)\b")
-WISSEN = re.compile(r"\b(wissen|gewusst|weißt|sag mir|erzähl\w*|erklär\w*|interessiert)\b")
+WISSEN = re.compile(r"\b(wissen|gewusst|wüsste|weißt|sag mir|erzähl\w*|erklär\w*|interessiert)\b")
 
 FORMULAR = {"type": "object", "additionalProperties": False,
             "required": ["art", "titel", "wann", "bis", "aktion", "ziel", "wert"],

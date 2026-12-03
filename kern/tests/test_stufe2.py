@@ -69,6 +69,7 @@ class Rest(unittest.TestCase):
 
     def test_widerspruch_traegt_nichts_ein(self):
         self.assertEqual(deute("Ich hätte gern gewusst ob morgen die Sonne scheint", formular(art="frage"))[0].art, "frage")
+        self.assertEqual(deute("Ich wüsste gern wie hoch der Mount Everest ist", formular(art="frage"))[0].art, "frage")
 
     def test_so_ist_kein_sonntag(self):
         self.assertIsNone(erkenne("Alle sagen hier sei es so dunkel", T, LAMPEN).wann)
