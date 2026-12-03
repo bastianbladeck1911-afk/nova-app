@@ -316,7 +316,7 @@ class Fortschritt:
             prozent = int(round(100 * min(0.95, max(nach_schritten, nach_zeit) * 0.6 + min(nach_schritten, nach_zeit) * 0.4)))
             rest = None if status == "wartet" else max(10, int(ueblich - lauf)) if lauf < ueblich else 30
         return {"id": aid, "pid": a.get("pid"), "projekt": a.get("name"), "titel": a.get("auftrag"), "status": status,
-                "stand": a.get("stand") or "", "ergebnis": a.get("ergebnis") or "", "frage": a.get("frage"),
+                "stand": a.get("stand") or "", "ergebnis": (status == "erledigt" and a.get("antwort")) or a.get("ergebnis") or "", "frage": a.get("frage"),
                 "frage_id": fragen_id(aid, a["frage"]["text"]) if status == "wartet" and isinstance(a.get("frage"), dict)
                 and isinstance(a["frage"].get("text"), str) else None,
                 "prozent": prozent, "rest_sekunden": rest, "rest_geschaetzt": True, "beginn": a.get("beginn")}
