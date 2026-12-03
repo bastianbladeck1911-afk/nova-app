@@ -163,10 +163,15 @@ final class Wandlage {
     var rollen: CGFloat = 0
     /// Zuletzt wurde auf einer Lampe seitlich gezogen (gedimmt): solange wechselt Wischen nicht den Bereich
     var gedimmt = Date.distantPast
+    /// Zuletzt hat sich der Blätterstand bewegt
+    var gerollt = Date.distantPast
+    /// Blättert gerade oder eben noch: eine Berührung gilt dann dem Blättern, nicht den Lampen
+    var blaettert: Bool { Date().timeIntervalSince(gerollt) < 0.35 }
     var beiAenderung: (() -> Void)?
     func rolle(_ wert: CGFloat) {
         guard wert != rollen else { return }
         rollen = wert
+        gerollt = Date()
         beiAenderung?()
     }
 }
