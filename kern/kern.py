@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from absicht import Absicht, erkenne  # noqa: E402
 from budget import Budget  # noqa: E402
 from sperre import Gesperrt, Sperre  # noqa: E402
+import lab  # noqa: E402
 import morgen  # noqa: E402
 import schnell  # noqa: E402
 import stufe2  # noqa: E402
@@ -426,6 +427,7 @@ def zugelassen(anfrage) -> tuple[bool, bool]:
 ZUHAUSE = Zuhause()
 FORTSCHRITT: Fortschritt | None = None
 BUDGET: Budget | None = None
+LAB = None
 _aktiv = {"zeit": 0.0}
 
 
@@ -625,6 +627,10 @@ class Behandler(http.server.BaseHTTPRequestHandler):
                 if s["marke"] != kenne or time.time() >= ende:
                     return self._sende(200, s)
                 time.sleep(0.7)
+        if teile.path == "/kern/lab":
+            if not LAB:
+                return self._sende(503, {"fehler": "Das Trading Lab ist gerade nicht verfügbar."})
+            return self._sende(200, LAB.sicht())
         if teile.path == "/kern/wartung":
             # Wartung: vorerst leer. Es laufen keine Prüfungen; welche es geben soll, wird später entschieden.
             # Ein Fund hat: id, titel, kurz, dringlichkeit (hinweis | bald | dringend), zeit und optional beheben (Kennung einer festen Abhilfe).
@@ -675,6 +681,12 @@ class Behandler(http.server.BaseHTTPRequestHandler):
             if weg in ("/kern/geraet", "/kern/live"):
                 status, d = nova("POST", "/api" + weg[5:], a)
                 return self._sende(status, d or {})
+            if weg == "/kern/lab":
+                bot = a.get("bot")
+                if not LAB or not LAB.befehl(str(a.get("aktion", "")), str(bot) if bot else None):
+                    return self._sende(400, {"fehler": "Das geht im Trading Lab nicht."})
+                protokoll("lab: befehl", str(a.get("aktion"))[:6])
+                return self._sende(200, LAB.sicht())
             if weg == "/kern/frage":
                 return self._frage(str(a.get("text", "")).strip()[:2000])
         except (ValueError, json.JSONDecodeError) as f:
@@ -753,8 +765,15 @@ def waechter():
                 pass
 
 
+def lab_meldung(art: str):
+    try:
+        nova("POST", "/api/hinweis", {"art": art}, warten=5)
+    except Exception as f:
+        protokoll("lab: Meldung nicht gesendet", type(f).__name__)
+
+
 def main():
-    global FORTSCHRITT, BUDGET
+    global FORTSCHRITT, BUDGET, LAB
     DATEN.mkdir(parents=True, exist_ok=True)
     os.chmod(DATEN, 0o700)
     FORTSCHRITT = Fortschritt(DATEN / "fortschritt.json")
@@ -768,6 +787,12 @@ def main():
         protokoll("Zuhause noch nicht lesbar:", type(f).__name__)
     threading.Thread(target=waechter, daemon=True).start()
     threading.Thread(target=api_waechter, daemon=True).start()
+    try:
+        LAB = lab.Lab(PROJEKTE / ".lab", tresor, BUDGET, protokoll, lab_meldung)
+        threading.Thread(target=LAB.laufe, daemon=True).start()
+        protokoll("Trading Lab:", "läuft" if LAB.d["an"] else "pausiert", len(LAB.aktive()), "Bots")
+    except Exception as f:
+        protokoll("Trading Lab nicht gestartet:", type(f).__name__)
     protokoll("Butler-Kern läuft an 127.0.0.1, Port", PORT)
     Server(("127.0.0.1", PORT), Behandler).serve_forever()
 
