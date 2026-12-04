@@ -38,6 +38,12 @@ final class Meldungen: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func melde() {
+        Task { await meldeJetzt() }
+    }
+
+    /// Wie `melde`, aber zum Abwarten: mit Marken, App-Fassung und Kalenderstand
+    @MainActor
+    func meldeJetzt() async {
         var push: [String: String] = [:]
         for art in ["apns", "livestart"] {
             if let m = UserDefaults.standard.string(forKey: "nova.push." + art) { push[art] = m }
@@ -45,7 +51,11 @@ final class Meldungen: NSObject, UNUserNotificationCenterDelegate {
         guard !push.isEmpty else { return }
         let geraet = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
         let fassung = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
-        Task { _ = try? await Verbindung.schicke("geraet", ["geraet": geraet, "app": fassung, "push": push], als: KernOk.self) }
+        var daten = await Kalender.shared.fuerNova()
+        daten["geraet"] = geraet
+        daten["app"] = fassung
+        daten["push"] = push
+        _ = try? await Verbindung.schicke("geraet", daten, als: KernOk.self)
     }
 
     // Meldung kommt, während die App offen ist: trotzdem zeigen

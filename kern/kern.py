@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from absicht import Absicht, erkenne  # noqa: E402
 from budget import Budget  # noqa: E402
 from sperre import Gesperrt, Sperre  # noqa: E402
+import morgen  # noqa: E402
 import schnell  # noqa: E402
 import stufe2  # noqa: E402
 import temperatur  # noqa: E402
@@ -513,8 +514,23 @@ def schnelle_antwort(text: str) -> str | None:
     return antwort
 
 
+def morgen_antwort() -> str:
+    try:
+        status, start = nova("GET", "/api/start", warten=8)
+    except Exception:
+        status, start = 0, None
+    try:
+        ZUHAUSE.frisch(30)
+    except Exception:
+        pass
+    return morgen.ueberblick(start if status == 200 else None, ZUHAUSE.sicht()["raeume"], lies_auftraege()[0], datetime.now())
+
+
 def eingabe(text: str, quelle: str) -> dict:
     beginn = time.perf_counter()
+    if morgen.ist_ruf(text):                                    # vor der Erkennung: „morgen“ ist hier kein Tag
+        protokoll("eingabe", quelle, "morgenüberblick")
+        return {"art": "frage", "sicher": 1.0, "kurz": "Guten Morgen", "grund": "Überblick"}
     try:
         ZUHAUSE.frisch(30)
         namen = ZUHAUSE.namen_fuer_absicht()
@@ -673,12 +689,17 @@ class Behandler(http.server.BaseHTTPRequestHandler):
         if not text:
             return self._sende(400, {"fehler": "Frage leer"})
         try:
-            ZUHAUSE.frisch(30)
-            selbst = temperatur.antwort(text, ZUHAUSE.sicht()["raeume"])
+            if morgen.ist_ruf(text):
+                selbst = morgen_antwort()
+                protokoll("frage: Morgenüberblick")
+            else:
+                ZUHAUSE.frisch(30)
+                selbst = temperatur.antwort(text, ZUHAUSE.sicht()["raeume"])
         except Exception:
             selbst = None                                       # Zuhause nicht lesbar: Nova antwortet wie bisher
         if selbst:
-            protokoll("frage: Temperatur selbst beantwortet")
+            if not morgen.ist_ruf(text):
+                protokoll("frage: Temperatur selbst beantwortet")
         else:
             selbst = schnelle_antwort(text)
         if selbst:
