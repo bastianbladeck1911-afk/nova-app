@@ -172,6 +172,9 @@ class Regeln(unittest.TestCase):
         l.befehl("pause", b["id"]); b["pause_seit"] -= 29 * 86400; l.befehl("start", b["id"])
         self.assertAlmostEqual(b["abschnitt_beginn"], T + 29 * 86400, delta=5)
 
+    def test_lesestoff_ohne_markdown(self):
+        self.assertEqual(lab.schlicht("- **A**: x\n- B: y"), "• A: x\n\n• B: y")
+
     def test_pause_haelt_stopps(self):
         l = neues_lab(); b = l.neuer_bot(dict(S), 100.0, 1, None, None, T); l.d["bots"].append(b); l.d["an"] = True
         H.oeffne(b["konto"], S, "SPY", 1, 120, T - 100)
