@@ -64,7 +64,7 @@ struct HeuteAnsicht: View {
                     .font(Schrift.haupt).kerning(-0.7).foregroundStyle(Farbe.tinte)
                     .padding(.top, 6)
                 Text(n?.termin.ort ?? "")
-                    .font(.system(size: 15, weight: .medium)).foregroundStyle(Farbe.tinte2)
+                    .font(Schrift.s(15, .medium)).foregroundStyle(Farbe.tinte2)
                     .padding(.top, 1)
                 if let satz {
                     NovaSatz(text: satz).padding(.top, 12)
@@ -75,7 +75,7 @@ struct HeuteAnsicht: View {
                     Abschnitt(titel: "Danach", stand: rest.count == 1 ? "1 Termin" : "\(rest.count) Termine")
                     ForEach(rest) { t in
                         HStack(spacing: 12) {
-                            Text(uhrzeit(t.von)).font(.system(size: 16, weight: .heavy)).monospacedDigit().frame(width: 50, alignment: .leading)
+                            Text(uhrzeit(t.von)).font(Schrift.s(16, .heavy)).monospacedDigit().frame(width: 50 * Schrift.faktor, alignment: .leading)
                             Text(t.titel).font(Schrift.zeile).kerning(-0.16).lineLimit(1)
                             Spacer(minLength: 8)
                             Text(t.ort).font(Schrift.neben).foregroundStyle(Farbe.tinte2).lineLimit(1)

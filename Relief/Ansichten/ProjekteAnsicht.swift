@@ -130,7 +130,7 @@ struct ProjekteAnsicht: View {
                             .foregroundStyle(b.veraenderung < 0 ? Farbe.akzent : Farbe.tinte2)
                     }
                     if let v = b.vergleich {
-                        Text("Nur halten (S&P 500 und Bitcoin): \(prozent(v))").font(.system(size: 13, weight: .medium)).foregroundStyle(Farbe.tinte3)
+                        Text("Nur halten (S&P 500 und Bitcoin): \(prozent(v))").font(Schrift.s(13, .medium)).foregroundStyle(Farbe.tinte3)
                     }
                     if b.verlauf.count > 2 {
                         Kurve(werte: b.verlauf).stroke(Farbe.akzent, style: StrokeStyle(lineWidth: 2, lineJoin: .round))

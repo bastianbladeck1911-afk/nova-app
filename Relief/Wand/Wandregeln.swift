@@ -33,14 +33,18 @@ enum Farbe {
 }
 
 /// Schriftgrößen des Entwurfs: 12 Etikett · 14 Nebensache · 15 Taste · 16 Zeile · 17 Lesetext · 22 Titel · 28 Hauptsache
+/// Sie folgen der Textgröße aus den iOS-Einstellungen, gedeckelt, damit die Wand ihr Maß behält.
+/// Erhabene Schrift, Zeichen und die Leiste bleiben fest.
 enum Schrift {
-    static let etikett = Font.system(size: 12, weight: .heavy)
-    static let neben = Font.system(size: 14, weight: .medium)
-    static let taste = Font.system(size: 15, weight: .bold)
-    static let zeile = Font.system(size: 16, weight: .semibold)
-    static let lesen = Font.system(size: 17, weight: .medium)
-    static let titel = Font.system(size: 22, weight: .heavy)
-    static let haupt = Font.system(size: 28, weight: .heavy)
+    static var faktor: CGFloat { min(1.3, max(0.9, UIFontMetrics.default.scaledValue(for: 100) / 100)) }
+    static func s(_ groesse: CGFloat, _ gewicht: Font.Weight) -> Font { .system(size: groesse * faktor, weight: gewicht) }
+    static var etikett: Font { s(12, .heavy) }
+    static var neben: Font { s(14, .medium) }
+    static var taste: Font { s(15, .bold) }
+    static var zeile: Font { s(16, .semibold) }
+    static var lesen: Font { s(17, .medium) }
+    static var titel: Font { s(22, .heavy) }
+    static var haupt: Font { s(28, .heavy) }
 }
 
 /// Lichtfarben je nach hell/dunkel (im Entwurf: farbton())
