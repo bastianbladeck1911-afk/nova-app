@@ -25,6 +25,7 @@ struct Hauptansicht: View {
                         case .zuhause: ZuhauseAnsicht(welt: welt, lage: lage)
                         case .chat: ChatAnsicht(welt: welt, lage: lage, text: $entwurf)
                         case .auftraege: AuftraegeAnsicht(welt: welt, lage: lage)
+                        case .projekte: ProjekteAnsicht(welt: welt, lage: lage)
                         }
                     }
                 }
@@ -97,6 +98,7 @@ struct Hauptansicht: View {
         }
         .onChange(of: wahl) { _, _ in welt.gewaehlterAuftrag = wahl == .auftraege ? welt.gewaehlterAuftrag : nil }
         .onOpenURL { _ in wahl = .auftraege }
+        .onChange(of: welt.projektRuf) { _, _ in wahl = .projekte }
         .onReceive(NotificationCenter.default.publisher(for: .novaSprechen)) { _ in if !ohr.hoert { sprich() } }
     }
 
