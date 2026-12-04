@@ -277,7 +277,7 @@ final class Welt {
         guard !t.isEmpty else { return "Ich habe nichts verstanden." }
         gespraech.append(Wortwechsel(vonNova: false, text: t))
         let klein = t.lowercased()
-        if quelle != "uhr", klein.range(of: "^(nova[ ,]+)?(öffne|zeig|zeige)( mir)?( meine| das| die| mein)? (projekte|trading ?lab)[.!]*$", options: .regularExpression) != nil {
+        if quelle != "uhr", klein.range(of: "^(nova[ ,]+)?(öffne|zeig|zeige)( mir)?( meinen| meine| mein| das| die| den)? (projekte|trading[ -]?(lab|bot|bots))[.!]*$", options: .regularExpression) != nil {
             labOffen = klein.contains("trading")
             projektRuf += 1
             gespraech.append(Wortwechsel(vonNova: true, text: labOffen ? "Ich öffne das Trading Lab." : "Ich öffne deine Projekte."))

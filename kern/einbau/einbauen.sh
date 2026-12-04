@@ -12,7 +12,7 @@ chmod 600 "$UMGEBUNG"
 mkdir -p "$ZIEL/app" "$HOME/.config/systemd/user"
 chmod 700 "$ZIEL"
 if [ -d "$ZIEL/app" ] && [ -n "$(ls -A "$ZIEL/app")" ]; then rm -rf "$ZIEL/app.vorher"; cp -a "$ZIEL/app" "$ZIEL/app.vorher"; fi
-install -m 0644 "$HIER"/kern.py "$HIER"/absicht.py "$HIER"/sperre.py "$HIER"/budget.py "$HIER"/temperatur.py "$HIER"/stufe2.py "$HIER"/schnell.py "$HIER"/morgen.py "$HIER"/lab.py "$HIER"/lab_handel.py "$HIER"/lab_markt.py "$ZIEL/app/"
+install -m 0644 "$HIER"/kern.py "$HIER"/absicht.py "$HIER"/sperre.py "$HIER"/budget.py "$HIER"/temperatur.py "$HIER"/stufe2.py "$HIER"/schnell.py "$HIER"/morgen.py "$HIER"/lab.py "$HIER"/bildschirm.py "$HIER"/lab_handel.py "$HIER"/lab_markt.py "$ZIEL/app/"
 install -m 0644 "$HIER/einbau/nova-kern.service" "$HOME/.config/systemd/user/nova-kern.service"
 systemctl --user daemon-reload
 systemctl --user enable --now nova-kern.service

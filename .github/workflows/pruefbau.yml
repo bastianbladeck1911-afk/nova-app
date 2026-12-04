@@ -1,13 +1,21 @@
 name: Prüfbau
-# Baut die neue App (Design „Relief“) auf einem Mac bei GitHub und fotografiert sie im Simulator. Kein Upload, keine Zugänge.
+# Baut die App (Design „Relief“) auf einem Mac bei GitHub: Simulatorbau und unsignierter Gerätebau. Kein Upload, keine Zugänge.
+# Die Bildprobe im Simulator dauert rund zwölf Minuten und läuft darum nur auf Wunsch beim Start von Hand.
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      bilder:
+        description: "Bildprobe im Simulator (rund 12 Minuten)"
+        type: boolean
+        default: false
   push:
     branches: [relief]
     paths-ignore: ["README.md", "kern/**", "docs/**"]
 concurrency:
   group: pruefbau
   cancel-in-progress: true
+permissions:
+  contents: read
 jobs:
   bau:
     runs-on: macos-15
@@ -48,6 +56,7 @@ jobs:
           test -x "$app/Relief" && test -f "$app/default.metallib" && test -d "$app/Watch/ReliefUhr.app" && test -d "$app/PlugIns/ReliefWidgets.appex"
           { echo "Kennung $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"; echo "Uhr-App: $(ls "$app/Watch")"; du -sh "$app" | cut -f1; xcodebuild -version | tr '\n' ' '; } | tee out/geraetebau.txt
       - name: Bildprobe im Simulator
+        if: github.event_name == 'workflow_dispatch' && inputs.bilder
         run: |
           ci/bildprobe.sh build/Build/Products/Debug-iphonesimulator/Relief.app out/bilder \
             "$(ls -d build/Build/Products/Debug-watchsimulator/ReliefUhr.app 2>/dev/null || true)"

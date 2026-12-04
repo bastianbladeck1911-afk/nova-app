@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from absicht import Absicht, erkenne  # noqa: E402
 from budget import Budget  # noqa: E402
 from sperre import Gesperrt, Sperre  # noqa: E402
+import bildschirm  # noqa: E402
 import lab  # noqa: E402
 import morgen  # noqa: E402
 import schnell  # noqa: E402
@@ -530,6 +531,9 @@ def morgen_antwort() -> str:
 
 def eingabe(text: str, quelle: str) -> dict:
     beginn = time.perf_counter()
+    ansicht = bildschirm.ruf(text)
+    if ansicht:
+        return bildschirm.zeige(nova, ansicht, protokoll)
     if morgen.ist_ruf(text):                                    # vor der Erkennung: „morgen“ ist hier kein Tag
         protokoll("eingabe", quelle, "morgenüberblick")
         return {"art": "frage", "sicher": 1.0, "kurz": "Guten Morgen", "grund": "Überblick"}
@@ -563,6 +567,13 @@ def eingabe(text: str, quelle: str) -> dict:
     return antwort
 
 
+def kopf_unklar(kopf) -> bool:
+    """Mehrfache Länge oder verdorbene Kopfzeilen: Hinter einer solchen Zeile gehen Angaben wie X-Forwarded-For verloren."""
+    verdorben = ("MissingHeaderBodySeparatorDefect", "FirstHeaderLineIsContinuationDefect", "MisplacedEnvelopeHeaderDefect", "InvalidHeaderDefect")
+    return (len(kopf.get_all("Content-Length") or []) > 1 or any(type(f).__name__ in verdorben for f in kopf.defects)
+            or any("\n" in str(w) or "\r" in str(w) for w in kopf.values()))
+
+
 class Behandler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -575,7 +586,7 @@ class Behandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(roh)))
         self.send_header("Cache-Control", "no-store")
-        if status >= 400:
+        if status >= 400 or self.close_connection:
             # Nach einer Ablehnung liegt vielleicht noch ein ungelesener Körper in der Leitung. Bliebe die Verbindung offen,
             # würde er als nächste Anfrage gelesen – an allen Prüfungen vorbei. Darum: Verbindung schließen.
             self.close_connection = True
@@ -585,10 +596,11 @@ class Behandler(http.server.BaseHTTPRequestHandler):
 
     def _sauber(self) -> bool:
         """Anfragen mit Transfer-Encoding nimmt der Kern nie an; ein GET mit Körper beendet die Verbindung."""
-        if self.headers.get("Transfer-Encoding") is not None:
+        laengen = self.headers.get_all("Content-Length") or []
+        if kopf_unklar(self.headers) or self.headers.get("Transfer-Encoding") is not None or any(not (w.strip().isascii() and w.strip().isdigit()) for w in laengen):
             self._sende(400, {"fehler": "Diese Übertragungsart nehme ich nicht an."})
             return False
-        if self.command == "GET" and self.headers.get("Content-Length") is not None:
+        if self.command != "GET" or laengen:               # nach einem Körper nie weiterlesen
             self.close_connection = True
         return True
 

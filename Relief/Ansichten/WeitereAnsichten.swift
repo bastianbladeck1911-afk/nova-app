@@ -20,7 +20,7 @@ struct AuftraegeAnsicht: View {
                     Text(h.titel).font(Schrift.haupt).kerning(-0.7).foregroundStyle(Farbe.tinte).padding(.top, 6)
                         .fixedSize(horizontal: false, vertical: true)
                     if h.zustand == .laeuft, !h.stand.isEmpty {
-                        Text("Jetzt: " + h.stand).font(.system(size: 15, weight: .medium)).foregroundStyle(Farbe.tinte2).padding(.top, 1)
+                        Text("Jetzt: " + h.stand).font(Schrift.s(15, .medium)).foregroundStyle(Farbe.tinte2).padding(.top, 1)
                     }
                     Color.clear.frame(height: 14)
                         .nische(tiefe: Tiefe.rille, radius: 7,
@@ -100,7 +100,7 @@ struct AuftraegeAnsicht: View {
         }
         .padding(.top, 11)
         Text("Eine andere Antwort gibst du im Chat oder mit der Sprechtaste.")
-            .font(.system(size: 14, weight: .medium)).foregroundStyle(Farbe.tinte3)
+            .font(Schrift.neben).foregroundStyle(Farbe.tinte3)
             .padding(.top, 10)
     }
 }
@@ -173,9 +173,10 @@ struct ChatAnsicht: View {
                                 .padding(.top, 14)
                         } else {
                             Text(w.text)
-                                .font(.system(size: 16, weight: .medium)).foregroundStyle(Farbe.tinte)
+                                .font(Schrift.s(16, .medium)).foregroundStyle(Farbe.tinte)
                                 .padding(.horizontal, 16).padding(.vertical, 10)
                                 .nische(radius: 20)
+                                .accessibilityLabel("Du: " + w.text)
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                                 .padding(.leading, 50)
                                 .padding(.top, 14)
@@ -241,7 +242,7 @@ struct ZuhoerenAnsicht: View {
                 .frame(minHeight: 60, alignment: .topLeading)
                 .padding(.top, 22)
                 Text("Sprich einfach. Ich sende von selbst, wenn du fertig bist.")
-                    .font(.system(size: 14, weight: .medium)).foregroundStyle(Farbe.tinte2)
+                    .font(Schrift.neben).foregroundStyle(Farbe.tinte2)
                     .padding(.top, 16)
             }
         }

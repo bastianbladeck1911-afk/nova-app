@@ -29,7 +29,7 @@ struct ZuhauseAnsicht: View {
                         .padding(.top, 22)
                 } else {
                     Text("Tippen schaltet · seitlich ziehen dimmt · halten öffnet")
-                        .font(.system(size: 14, weight: .medium)).foregroundStyle(Farbe.tinte3)
+                        .font(Schrift.neben).foregroundStyle(Farbe.tinte3)
                         .frame(maxWidth: .infinity)
                         .padding(.top, 16)
                 }
@@ -122,7 +122,7 @@ struct ZuhauseAnsicht: View {
         return Group {
             if l.tv {
                 HStack {
-                    Text(name).font(.system(size: 16, weight: .bold)).kerning(-0.24).lineLimit(1)
+                    Text(name).font(Schrift.s(16, .bold)).kerning(-0.24).lineLimit(1)
                     Spacer(minLength: 8)
                     Text(stand).font(Schrift.neben).monospacedDigit().opacity(0.75)
                 }
@@ -130,7 +130,7 @@ struct ZuhauseAnsicht: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     // Namen werden nie abgeschnitten: lieber zwei Zeilen und etwas kleiner
-                    Text(name).font(.system(size: 16, weight: .bold)).kerning(-0.24).lineLimit(2).minimumScaleFactor(0.72)
+                    Text(name).font(Schrift.s(16, .bold)).kerning(-0.24).lineLimit(2).minimumScaleFactor(0.72)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Text(stand).font(Schrift.neben).monospacedDigit().opacity(0.75).lineLimit(1)
                 }
@@ -187,7 +187,7 @@ struct Raumname: View {
     let name: String
     var body: some View {
         Text(name.uppercased())
-            .font(.system(size: 20, weight: .heavy)).kerning(1.6)
+            .font(Schrift.s(20, .heavy)).kerning(1.6)
             .foregroundStyle(Farbe.tinte)
             .shadow(color: .black.opacity(0.35), radius: 1.5, y: 2)
             .shadow(color: .white.opacity(0.12), radius: 0, y: -1)
@@ -235,7 +235,7 @@ struct Lampenblatt: View {
                         RoundedRectangle(cornerRadius: 22).fill(Farbe.mulde)
                         Rectangle().fill(farbe).frame(width: g.size.width * anteil)
                         HStack {
-                            Text("Helligkeit").font(.system(size: 16, weight: .bold))
+                            Text("Helligkeit").font(Schrift.s(16, .bold))
                             Spacer()
                             Text(lampe.an ? "\(lampe.hell) %" : "Aus").font(Schrift.titel).monospacedDigit()
                         }
