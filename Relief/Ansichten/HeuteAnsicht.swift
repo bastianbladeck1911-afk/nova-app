@@ -51,7 +51,7 @@ struct HeuteAnsicht: View {
         let n = naechster
         let rest = welt.termine.filter { $0.bis > minuten && $0.id != n?.termin.id }
 
-        Bereich(lage: lage) { spalte in
+        Bereich(lage: lage, neuLaden: { await welt.frische(); await welt.ladeKalender() }) { spalte in
             VStack(alignment: .leading, spacing: 0) {
                 Kopf(name: "Heute", stand: datumText)
                 Abschnitt(titel: etikett(n), stand: wann)

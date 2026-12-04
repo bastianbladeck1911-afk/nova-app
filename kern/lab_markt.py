@@ -51,6 +51,13 @@ def kerzen(symbol: str, takt: str, hoechstalter: float = 540) -> list[list[float
     return k
 
 
+def leere(aelter: float):
+    """Gepufferte Kurse verwerfen, die älter als so viele Sekunden sind."""
+    for s, (abruf, _) in list(_puffer.items()):
+        if time.time() - abruf >= aelter:
+            _puffer.pop(s, None)
+
+
 def veraltet(k: list, takt: str, abruf: float, jetzt: float) -> bool:
     """Ist seit dem Abruf eine Kerze zu Ende gegangen, wäre sie im Puffer nur halb – dann neu holen."""
     return any(abruf < z[0] + TAKT[takt][0] <= jetzt for z in k[-3:])

@@ -126,10 +126,20 @@ struct BildU {
     float4 lt[MAXL];    // x: 1 = Lampe (leuchtet aus der Nische) · y: Eckenradius der Nische (Pixel)
 };
 
-static float2 wandOrt(float2 p, float4 zonen, float2 wand) {
+static float2 wandOrt(float2 p, float4 zonen, float2 wand, float dpr) {
     float y = p.y;
     if (p.y >= zonen.y) { y = p.y - zonen.y + zonen.z; }
-    else if (p.y >= zonen.x) { y = clamp(p.y + zonen.w, 0.0, zonen.z - 2.0); }
+    else if (p.y >= zonen.x) {
+        y = p.y + zonen.w;
+        if (y < zonen.x) {
+            // Über den Anfang hinaus gezogen: dort gibt es keine Wand. Glatten Putz aus der Lücke vor dem Sockel
+            // gespiegelt wiederholen, statt eine Randzeile in Streifen zu ziehen.
+            float band = 90.0 * dpr;
+            float t = fmod(zonen.x - y, 2.0 * band);
+            y = zonen.z - 40.0 * dpr - (t > band ? 2.0 * band - t : t);
+        }
+        y = min(y, zonen.z - 2.0);
+    }
     return float2(p.x, y) / wand;
 }
 
@@ -141,7 +151,7 @@ fragment float4 wand_bild(Ecke ein [[stage_in]],
     float2 p = ein.position.xy;
     float dpr = u.masse.z;
     float oben = u.zonen.x, naht = u.zonen.y;
-    float2 uv = wandOrt(p, u.zonen, u.wand.xy);
+    float2 uv = wandOrt(p, u.zonen, u.wand.xy, dpr);
     float4 a = tA.sample(glatt, uv, level(0.0));
     float4 b = tB.sample(glatt, uv, level(0.0));
     // Unter dem Sturz taucht die Wand weich weg, statt hart abgeschnitten zu werden: Übergang in glatten Putz
@@ -194,8 +204,8 @@ fragment float4 wand_bild(Ecke ein [[stage_in]],
                     float st = d.z / l2;
                     float d1 = (2.5 + 3.5 * j) * dpr;
                     float d2 = (7.0 + 6.0 * j) * dpr;
-                    float h1 = (tB.sample(glatt, wandOrt(p + r2 * d1, u.zonen, u.wand.xy), level(0.0)).z * 2.0 - 1.0) * HS * dpr;
-                    float h2 = (tB.sample(glatt, wandOrt(p + r2 * d2, u.zonen, u.wand.xy), level(0.0)).z * 2.0 - 1.0) * HS * dpr;
+                    float h1 = (tB.sample(glatt, wandOrt(p + r2 * d1, u.zonen, u.wand.xy, dpr), level(0.0)).z * 2.0 - 1.0) * HS * dpr;
+                    float h2 = (tB.sample(glatt, wandOrt(p + r2 * d2, u.zonen, u.wand.xy, dpr), level(0.0)).z * 2.0 - 1.0) * HS * dpr;
                     sch = 1.0 - stufe(0.0, 2.4 * dpr, max(h1 - (z + st * d1), (h2 - (z + st * d2)) * 0.8));
                 }
                 col += alb * u.lc[i].rgb * (di * sch);

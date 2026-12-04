@@ -172,6 +172,16 @@ class Regeln(unittest.TestCase):
         l.befehl("pause", b["id"]); b["pause_seit"] -= 29 * 86400; l.befehl("start", b["id"])
         self.assertAlmostEqual(b["abschnitt_beginn"], T + 29 * 86400, delta=5)
 
+    def test_lesestoff_ohne_markdown(self):
+        self.assertEqual(lab.schlicht("- **A**: x\n- B: y"), "• A: x\n\n• B: y")
+
+    def test_neu_weckt_hoechstens_jede_minute(self):
+        l = neues_lab()
+        self.assertTrue(l.befehl("neu")); self.assertTrue(l.wecker.is_set()); l.wecker.clear()
+        l.d["letzte_runde"] = lab.time.time()
+        l.befehl("neu"); self.assertFalse(l.wecker.is_set())
+        self.assertFalse(l.d["an"])
+
     def test_pause_haelt_stopps(self):
         l = neues_lab(); b = l.neuer_bot(dict(S), 100.0, 1, None, None, T); l.d["bots"].append(b); l.d["an"] = True
         H.oeffne(b["konto"], S, "SPY", 1, 120, T - 100)
