@@ -78,7 +78,7 @@ struct HeuteAnsicht: View {
                             Text(uhrzeit(t.von)).font(.system(size: 16, weight: .heavy)).monospacedDigit().frame(width: 50, alignment: .leading)
                             Text(t.titel).font(Schrift.zeile).kerning(-0.16).lineLimit(1)
                             Spacer(minLength: 8)
-                            Text(t.ort).font(.system(size: 14, weight: .medium)).foregroundStyle(Farbe.tinte2).lineLimit(1)
+                            Text(t.ort).font(Schrift.neben).foregroundStyle(Farbe.tinte2).lineLimit(1)
                         }
                         .foregroundStyle(Farbe.tinte)
                         .frame(minHeight: 36)
@@ -99,7 +99,7 @@ struct HeuteAnsicht: View {
                                 Haken(voll: e.erledigt)
                                 Text(e.titel).font(Schrift.zeile).kerning(-0.16).lineLimit(1).opacity(e.erledigt ? 0.45 : 1)
                                 Spacer(minLength: 8)
-                                Text(e.bis).font(.system(size: 14, weight: .medium)).foregroundStyle(Farbe.tinte2)
+                                Text(e.bis).font(Schrift.neben).foregroundStyle(Farbe.tinte2)
                             }
                             .foregroundStyle(Farbe.tinte)
                             .frame(minHeight: 44)

@@ -73,7 +73,7 @@ nur Geräte aus einer festen Liste, Gruppen und Szenen nur aus bekannten dimmbar
 
 Kein Mac nötig. Das Xcode-Projekt entsteht mit [XcodeGen](https://github.com/yonaskolb/XcodeGen) aus `project.yml`.
 
-- `Prüfbau` (Zweig `relief`): Simulatorbau, unsignierter Gerätebau mit Uhr-App und Widgets, Bildprobe mit Gerätemaske.
+- `Prüfbau` (Zweig `relief`): Simulatorbau, unsignierter Gerätebau mit Uhr-App und Widgets; die Bildprobe mit Gerätemaske läuft auf Wunsch beim Start von Hand.
 - `TestFlight` (Zweig `main`): Archiv, Signatur in Apples Cloud, Upload. Secrets: `ASC_KEY_P8`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `NOVA_URL`.
 
 Tests des Kerns: `cd kern && python3 -m unittest discover -s tests`

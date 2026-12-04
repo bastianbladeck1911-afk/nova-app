@@ -94,7 +94,7 @@ struct ProjekteAnsicht: View {
             }
             if !l.gelesen.isEmpty {
                 Abschnitt(titel: "Von Tradern gelesen")
-                Text(l.gelesen).font(.system(size: 14, weight: .medium)).foregroundStyle(Farbe.tinte2)
+                Text(l.gelesen).font(Schrift.neben).foregroundStyle(Farbe.tinte2)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
             }
             if !l.ereignisse.isEmpty {

@@ -29,7 +29,7 @@ struct ZuhauseAnsicht: View {
                         .padding(.top, 22)
                 } else {
                     Text("Tippen schaltet · seitlich ziehen dimmt · halten öffnet")
-                        .font(.system(size: 14, weight: .medium)).foregroundStyle(Farbe.tinte3)
+                        .font(Schrift.neben).foregroundStyle(Farbe.tinte3)
                         .frame(maxWidth: .infinity)
                         .padding(.top, 16)
                 }

@@ -100,7 +100,7 @@ struct AuftraegeAnsicht: View {
         }
         .padding(.top, 11)
         Text("Eine andere Antwort gibst du im Chat oder mit der Sprechtaste.")
-            .font(.system(size: 14, weight: .medium)).foregroundStyle(Farbe.tinte3)
+            .font(Schrift.neben).foregroundStyle(Farbe.tinte3)
             .padding(.top, 10)
     }
 }
@@ -241,7 +241,7 @@ struct ZuhoerenAnsicht: View {
                 .frame(minHeight: 60, alignment: .topLeading)
                 .padding(.top, 22)
                 Text("Sprich einfach. Ich sende von selbst, wenn du fertig bist.")
-                    .font(.system(size: 14, weight: .medium)).foregroundStyle(Farbe.tinte2)
+                    .font(Schrift.neben).foregroundStyle(Farbe.tinte2)
                     .padding(.top, 16)
             }
         }
