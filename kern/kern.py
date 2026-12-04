@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from absicht import Absicht, erkenne  # noqa: E402
 from budget import Budget  # noqa: E402
 from sperre import Gesperrt, Sperre  # noqa: E402
+import bildschirm  # noqa: E402
 import lab  # noqa: E402
 import morgen  # noqa: E402
 import schnell  # noqa: E402
@@ -530,6 +531,9 @@ def morgen_antwort() -> str:
 
 def eingabe(text: str, quelle: str) -> dict:
     beginn = time.perf_counter()
+    ansicht = bildschirm.ruf(text)
+    if ansicht:
+        return bildschirm.zeige(nova, ansicht, protokoll)
     if morgen.ist_ruf(text):                                    # vor der Erkennung: „morgen“ ist hier kein Tag
         protokoll("eingabe", quelle, "morgenüberblick")
         return {"art": "frage", "sicher": 1.0, "kurz": "Guten Morgen", "grund": "Überblick"}
