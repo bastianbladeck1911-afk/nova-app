@@ -1,3 +1,7 @@
+import atexit as _atexit, os as _os, shutil as _shutil, tempfile as _tempfile
+if not _os.path.basename(_tempfile.gettempdir()).startswith("nova-testlauf-"):   # ein Ordner je Testlauf, am Ende weg: nichts bleibt in /tmp liegen
+    _tempfile.tempdir = _tempfile.mkdtemp(prefix="nova-testlauf-")
+    _atexit.register(_shutil.rmtree, _tempfile.tempdir, ignore_errors=True)
 import json, sys, tempfile, unittest
 from datetime import datetime, timedelta
 from pathlib import Path
