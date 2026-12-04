@@ -137,6 +137,9 @@ final class Welt {
     var wetter = ""
     /// Auftrag, zu dem eine Meldung geführt hat: die Aufträge-Ansicht zeigt ihn zuerst.
     var gewaehlterAuftrag: String? = nil
+    /// „Öffne meine Projekte“: jede Erhöhung wechselt zum Reiter; `labOffen` zeigt gleich das Trading Lab
+    var projektRuf = 0
+    var labOffen = false
     let beispiel: Bool
 
     @ObservationIgnored private var marke = ""
@@ -273,6 +276,13 @@ final class Welt {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return "Ich habe nichts verstanden." }
         gespraech.append(Wortwechsel(vonNova: false, text: t))
+        let klein = t.lowercased()
+        if quelle != "uhr", klein.range(of: "^(nova[ ,]+)?(öffne|zeig|zeige)( mir)?( meine| das| die| mein)? (projekte|trading ?lab)[.!]*$", options: .regularExpression) != nil {
+            labOffen = klein.contains("trading")
+            projektRuf += 1
+            gespraech.append(Wortwechsel(vonNova: true, text: labOffen ? "Ich öffne das Trading Lab." : "Ich öffne deine Projekte."))
+            return labOffen ? "Trading Lab" : "Projekte"
+        }
         if beispiel {
             return sage("In dieser Fassung bin ich nicht mit dem Nova-Server verbunden.")
         }

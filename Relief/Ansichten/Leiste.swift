@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Bereichswahl: String, CaseIterable, Identifiable {
-    case heute, zuhause, chat, auftraege
+    case heute, zuhause, chat, auftraege, projekte
     var id: String { rawValue }
     var name: String {
         switch self {
@@ -9,6 +9,7 @@ enum Bereichswahl: String, CaseIterable, Identifiable {
         case .zuhause: "Zuhause"
         case .chat: "Chat"
         case .auftraege: "Aufträge"
+        case .projekte: "Projekte"
         }
     }
     var zeichen: String {
@@ -17,6 +18,7 @@ enum Bereichswahl: String, CaseIterable, Identifiable {
         case .zuhause: "house"
         case .chat: "bubble.left"
         case .auftraege: "checklist"
+        case .projekte: "square.grid.2x2"
         }
     }
 }
