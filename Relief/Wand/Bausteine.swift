@@ -161,6 +161,8 @@ struct Bereich<Inhalt: View>: View {
     var neuLaden: (() async -> Void)? = nil
     @ViewBuilder var inhalt: (_ spalte: CGFloat) -> Inhalt
     @State private var geblaettert = false
+    /// Oberer Einzug in Ruhe. Der Ladekreis vergrößert ihn und schiebt den Inhalt nach unten – das muss die Wand mitgehen.
+    @State private var ruheEinzug = CGFloat.infinity
 
     /// Erst wenn die neuen Zeilen ihren Platz haben, ans Ende rollen
     private func zumEnde(_ rolle: ScrollViewProxy, weich: Bool) {
@@ -194,7 +196,10 @@ struct Bereich<Inhalt: View>: View {
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(neuLaden == nil ? .basedOnSize : .always)     // auch kurze Seiten müssen sich ziehen lassen
             .modifier(Nachladen(tun: neuLaden))
-            .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y + $0.contentInsets.top }) { _, neu in
+            .onScrollGeometryChange(for: CGPoint.self, of: { CGPoint(x: $0.contentInsets.top, y: $0.contentOffset.y) }) { alt, jetzt in
+                let ruhe = min(ruheEinzug, alt.x, jetzt.x)
+                if ruhe != ruheEinzug { ruheEinzug = ruhe }
+                let neu = jetzt.y + ruhe
                 lage.rolle(neu)
                 if (neu > 2) != geblaettert { geblaettert = neu > 2 }
             }
