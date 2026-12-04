@@ -277,6 +277,9 @@ final class Welt {
             return sage("In dieser Fassung bin ich nicht mit dem Nova-Server verbunden.")
         }
         gespraech.append(Wortwechsel(vonNova: true, text: "", wartet: true))
+        if t.lowercased().hasPrefix("guten morgen") || t.lowercased().hasPrefix("moin") || t.lowercased().hasPrefix("morgenüberblick") {
+            await Meldungen.shared.meldeJetzt()        // erst den frischen Kalender hinschicken, dann fragen
+        }
         if !verbunden { await frische() }              // Kaltstart (etwa von der Uhr): erst wissen, was es schon gab
         let bekannt = Set(auftraege.map { $0.id })
         do {
@@ -388,6 +391,7 @@ final class Welt {
         schleife = Task {
             await Kalender.shared.bitte()
             await ladeKalender()
+            Meldungen.shared.melde()
             while !Task.isCancelled {
                 do {
                     let begonnen = Date()

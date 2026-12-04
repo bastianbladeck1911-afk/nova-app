@@ -93,7 +93,7 @@ struct Hauptansicht: View {
             Meldungen.shared.starte()
         }
         .onChange(of: phase) { _, neu in
-            if neu == .active { welt.starte(); Live.shared.raeumeAuf(); Task { await welt.ladeKalender() } } else if neu == .background { welt.halte() }
+            if neu == .active { welt.starte(); Live.shared.raeumeAuf(); Meldungen.shared.melde(); Task { await welt.ladeKalender() } } else if neu == .background { welt.halte() }
         }
         .onChange(of: wahl) { _, _ in welt.gewaehlterAuftrag = wahl == .auftraege ? welt.gewaehlterAuftrag : nil }
         .onOpenURL { _ in wahl = .auftraege }
