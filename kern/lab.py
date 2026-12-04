@@ -379,6 +379,11 @@ class Lab:
     # ------------------------------------------------------------ App
 
     def befehl(self, aktion: str, bot_id: str | None = None) -> bool:
+        if bot_id is None and aktion == "neu":                     # Runterziehen in der App: neue Kurse, höchstens jede Minute
+            if time.time() - self.d.get("letzte_runde", 0) >= 60:
+                getattr(self.markt, "leere", lambda s: None)(60)
+                self.wecker.set()
+            return True
         with self.schloss:
             if bot_id is None and aktion in ("start", "pause"):
                 an = aktion == "start"
@@ -431,5 +436,5 @@ class Lab:
             eingezahlt = sum(b["eingezahlt"] for b in self.d["bots"])
             vermoegen = sum(x["wert"] for x in bots)
             return {"an": self.d["an"], "eingezahlt": round(eingezahlt, 2), "vermoegen": round(vermoegen, 2), "gesucht": len(self.d["gesucht"]),
-                    "bots": bots[::-1][:30], "ereignisse": self.d["ereignisse"][:15], "api_dollar": self.d["kosten"]["summe"], "spielgeld": True,
+                    "bots": bots[::-1][:30], "ereignisse": self.d["ereignisse"][:15], "api_dollar": self.d["kosten"]["summe"], "spielgeld": True, "stand": self.d.get("letzte_runde", 0),
                     "gelesen": schlicht((self.d.get("recherche") or {}).get("text", "")), "gelesen_zeit": (self.d.get("recherche") or {}).get("zeit", 0)}

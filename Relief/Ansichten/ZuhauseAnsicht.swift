@@ -16,7 +16,7 @@ struct ZuhauseAnsicht: View {
     }
 
     var body: some View {
-        Bereich(lage: lage) { spalte in
+        Bereich(lage: lage, neuLaden: { await welt.frische() }) { spalte in
             VStack(alignment: .leading, spacing: 0) {
                 Kopf(name: "Zuhause", stand: welt.hausStand)
 

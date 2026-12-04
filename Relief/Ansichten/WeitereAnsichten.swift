@@ -8,7 +8,7 @@ struct AuftraegeAnsicht: View {
     @State private var wartung = false
 
     var body: some View {
-        Bereich(lage: lage) { spalte in
+        Bereich(lage: lage, neuLaden: { await welt.frische() }) { spalte in
             VStack(alignment: .leading, spacing: 0) {
                 Kopf(name: "Aufträge", stand: welt.auftragsStand)
                 if let h = welt.held {

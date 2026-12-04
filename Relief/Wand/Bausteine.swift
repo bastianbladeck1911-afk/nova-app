@@ -137,11 +137,28 @@ enum Klopfen {
     static func reiter() { UISelectionFeedbackGenerator().selectionChanged() }
 }
 
+/// Runterziehen zum Aktualisieren, nur wo es etwas zu holen gibt.
+private struct Nachladen: ViewModifier {
+    let tun: (() async -> Void)?
+    @ViewBuilder func body(content: Content) -> some View {
+        if let tun {
+            content.refreshable {
+                await tun()
+                Klopfen.reiter()
+            }
+        } else {
+            content
+        }
+    }
+}
+
 /// Ein blätternder Bereich: der Inhalt gleitet mit der Wand hinter Sturz und Sockel.
 struct Bereich<Inhalt: View>: View {
     let lage: Wandlage
     /// Gesetzt: der Bereich steht am Ende und läuft mit, sobald sich dieser Wert ändert (Chat)
     var anker: String? = nil
+    /// Gesetzt: Runterziehen lädt neu
+    var neuLaden: (() async -> Void)? = nil
     @ViewBuilder var inhalt: (_ spalte: CGFloat) -> Inhalt
     @State private var geblaettert = false
 
@@ -175,7 +192,8 @@ struct Bereich<Inhalt: View>: View {
                     .environment(\.wandRaum, .inhalt)
             }
             .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBehavior(neuLaden == nil ? .basedOnSize : .always)     // auch kurze Seiten müssen sich ziehen lassen
+            .modifier(Nachladen(tun: neuLaden))
             .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y + $0.contentInsets.top }) { _, neu in
                 lage.rolle(neu)
                 if (neu > 2) != geblaettert { geblaettert = neu > 2 }

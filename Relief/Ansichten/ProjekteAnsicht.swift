@@ -10,7 +10,7 @@ struct ProjekteAnsicht: View {
     @State private var sendet = false
 
     var body: some View {
-        Bereich(lage: lage) { spalte in
+        Bereich(lage: lage, neuLaden: { await frischeKurse() }) { spalte in
             VStack(alignment: .leading, spacing: 0) {
                 if welt.labOffen { labSeite(spalte) } else { uebersicht }
             }
@@ -68,7 +68,7 @@ struct ProjekteAnsicht: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        Kopf(name: "Trading Lab", stand: "Spielgeld")
+        Kopf(name: "Trading Lab", stand: lab?.stand.flatMap { $0 > 0 ? "Spielgeld · Kurse \(uhrzeit($0))" : nil } ?? "Spielgeld")
 
         if let l = lab {
             Erhaben(text: euro(l.vermoegen), groesse: 76, laufweite: -1.5, hoehe: 70, platz: spalte, licht: .streif(.zahl))
@@ -184,6 +184,16 @@ struct ProjekteAnsicht: View {
         }
     }
 
+    /// Runtergezogen: der Nova-Server holt neue Kurse, dann wird der Stand gelesen.
+    private func frischeKurse() async {
+        if !welt.beispiel, (try? await Verbindung.schicke("lab", ["aktion": "neu"], als: Lab.self)) != nil {
+            try? await Task.sleep(for: .seconds(4))
+        }
+        await lade()
+    }
+
+    private func uhrzeit(_ s: Double) -> String { Date(timeIntervalSince1970: s).formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)) }
+
     private func schalte(_ aktion: String, _ bot: String?) {
         sendet = true
         Klopfen.an()
@@ -232,6 +242,7 @@ struct Lab: Decodable {
     var bots: [LabBot]
     var ereignisse: [LabEreignis]
     var gelesen: String
+    var stand: Double?
     var aktive: [LabBot] { bots.filter { $0.status != "archiv" }.sorted { $0.nummer < $1.nummer } }
     var archiv: [LabBot] { bots.filter { $0.status == "archiv" } }
 }
