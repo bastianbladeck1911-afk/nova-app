@@ -45,6 +45,14 @@ enum Verbindung {
         try await lies(anfrage(pfad, daten: daten, frist: frist), als: T.self)
     }
 
+    /// Übersichtsdienst des Nova-Servers (liegt neben dem Kern unter demselben Namen).
+    static func uebersicht<T: Decodable>(_ datei: String, als: T.Type) async throws -> T {
+        guard let basis, let ziel = URL(string: "/uebersicht/" + datei, relativeTo: basis) else { throw Fehler.keineAdresse }
+        var r = URLRequest(url: ziel, timeoutInterval: 15)
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        return try await lies(r, als: T.self)
+    }
+
     private static func lies<T: Decodable>(_ r: URLRequest, als: T.Type) async throws -> T {
         let (roh, antwort) = try await URLSession.shared.data(for: r)
         let status = (antwort as? HTTPURLResponse)?.statusCode ?? 0

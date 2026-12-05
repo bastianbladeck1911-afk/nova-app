@@ -8,6 +8,7 @@ struct ProjekteAnsicht: View {
     @State private var fehler: String? = nil
     @State private var offen: String? = nil            // aufgeklappter Bot
     @State private var sendet = false
+    @State private var systemOffen = false
 
     var body: some View {
         Bereich(lage: lage, neuLaden: { await frischeKurse() }) { spalte in
@@ -25,7 +26,7 @@ struct ProjekteAnsicht: View {
 
     private var uebersicht: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Kopf(name: "Projekte", stand: "1")
+            Kopf(name: "Projekte", stand: "2")
             Button {
                 guard !lage.wischt else { return }
                 welt.labOffen = true
@@ -47,7 +48,30 @@ struct ProjekteAnsicht: View {
             }
             .buttonStyle(.plain)
             .padding(.top, 18)
+
+            Button {
+                guard !lage.wischt else { return }
+                systemOffen = true
+                Klopfen.an()
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Nova-Server").font(Schrift.haupt).kerning(-0.7).foregroundStyle(Farbe.tinte)
+                        Spacer()
+                        Pfeil()
+                    }
+                    Text("Übersicht und Tresor").font(Schrift.neben).foregroundStyle(Farbe.tinte2)
+                    Text("Was läuft, was kaputt ist und welche Zugänge es gibt.").font(Schrift.neben).foregroundStyle(Farbe.tinte3)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .nische(radius: 22)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 12)
         }
+        .sheet(isPresented: $systemOffen) { SystemAnsicht() }
     }
 
     private var kurzstand: String {
