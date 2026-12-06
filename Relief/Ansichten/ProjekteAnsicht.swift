@@ -9,6 +9,8 @@ struct ProjekteAnsicht: View {
     @State private var offen: String? = nil            // aufgeklappter Bot
     @State private var sendet = false
     @State private var systemOffen = false
+    @State private var ttsgOffen = false
+    @State private var verbindungenOffen = false
 
     var body: some View {
         Bereich(lage: lage, neuLaden: { await frischeKurse() }) { spalte in
@@ -70,8 +72,54 @@ struct ProjekteAnsicht: View {
             }
             .buttonStyle(.plain)
             .padding(.top, 12)
+
+            Button {
+                guard !lage.wischt else { return }
+                ttsgOffen = true
+                Klopfen.an()
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("TTSG-Website").font(Schrift.haupt).kerning(-0.7).foregroundStyle(Farbe.tinte)
+                        Spacer()
+                        Pfeil()
+                    }
+                    Text("Prüfung auf Knopfdruck").font(Schrift.neben).foregroundStyle(Farbe.tinte2)
+                    Text("Erreichbarkeit, Links, Datenschutz und Sicherheit der Seite.").font(Schrift.neben).foregroundStyle(Farbe.tinte3)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .nische(radius: 22)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 12)
+
+            Button {
+                guard !lage.wischt else { return }
+                verbindungenOffen = true
+                Klopfen.an()
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Verbindungen").font(Schrift.haupt).kerning(-0.7).foregroundStyle(Farbe.tinte)
+                        Spacer()
+                        Pfeil()
+                    }
+                    Text("Dienste und Zugänge des Nova-Servers").font(Schrift.neben).foregroundStyle(Farbe.tinte2)
+                    Text("Wer mit wem arbeitet.").font(Schrift.neben).foregroundStyle(Farbe.tinte3)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .nische(radius: 22)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 12)
         }
         .sheet(isPresented: $systemOffen) { SystemAnsicht() }
+        .sheet(isPresented: $ttsgOffen) { TtsgAnsicht() }
+        .sheet(isPresented: $verbindungenOffen) { VerbindungenAnsicht() }
     }
 
     private var kurzstand: String {
