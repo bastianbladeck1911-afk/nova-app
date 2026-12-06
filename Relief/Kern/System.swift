@@ -42,6 +42,24 @@ struct TtsgStand: Decodable {
     var laeuft: Bool
     var ergebnis: TtsgErgebnis?
     var adresse: String?
+    var auftraege: [TtsgAuftrag]?
+}
+
+/// Ein Auftrag „Beheben lassen“ zu einem Punkt der Prüfung. Der Server liefert die Liste mit dem ältesten zuerst.
+struct TtsgAuftrag: Decodable, Identifiable {
+    var id: String
+    var gruppe: String?
+    var text: String
+    var zeit: String?
+    var status: String                  // wartet, nicht_moeglich, erledigt
+    var antwort: String?
+}
+
+/// Kurzfassung des Auftrags direkt am Punkt (nur bei Hinweisen und Fehlern).
+struct TtsgPunktAuftrag: Decodable {
+    var id: String
+    var status: String                  // wartet, nicht_moeglich
+    var antwort: String?
 }
 
 struct TtsgErgebnis: Decodable {
@@ -70,5 +88,27 @@ struct TtsgPunkt: Decodable, Identifiable {
     var status: String                  // gut, warn, schlecht
     var text: String
     var hilfe: String?
+    var auftrag: TtsgPunktAuftrag?
     var id: String { status + text }
+}
+
+/// Verbindungen: welche KI und welcher Dienst worauf zugreifen darf (Rechteliste des Nova-Servers, nur Anzeige).
+struct VerbindungenStand: Decodable {
+    var knoten: [VerbindungKnoten]
+}
+
+struct VerbindungKnoten: Decodable, Identifiable {
+    var id: String
+    var name: String
+    var symbol: String?
+    var farbe: String?
+    var art: String                     // ki, dienst
+    var status: String                  // verbunden, geplant, nicht
+    var text: String?
+    var rechte: [VerbindungRecht]?
+}
+
+struct VerbindungRecht: Decodable {
+    var was: String
+    var recht: String                   // lesen, aendern, keins
 }

@@ -9,6 +9,10 @@ struct TtsgAnsicht: View {
     @State private var stand: TtsgStand? = nil
     @State private var fehler = false
     @State private var startet = false
+    @State private var sendet = false
+    @State private var frageOffen = false
+    @State private var wunsch: TtsgWunsch? = nil
+    @State private var auftragFehler: String? = nil
 
     var body: some View {
         NavigationStack {
@@ -16,8 +20,20 @@ struct TtsgAnsicht: View {
                 if fehler {
                     Section { Text("Keine Verbindung zum Nova-Server. Ist Tailscale an?").foregroundStyle(.red) }
                 }
+                if let m = auftragFehler {
+                    Section { Text(m).font(.subheadline).foregroundStyle(Color.red) }
+                }
                 if let s = stand {
                     kopf(s)
+                    if let liste = s.auftraege, !liste.isEmpty {
+                        Section("Aufträge") {
+                            ForEach(Array(liste.reversed())) { a in
+                                AuftragZeile(a: a, gesperrt: sendet) { nummer in
+                                    Task { await sende("ttsg/auftrag/zurueck", ["id": nummer]) }
+                                }
+                            }
+                        }
+                    }
                     if let e = s.ergebnis {
                         Section("Ergebnis") {
                             zahlen(e)
@@ -25,7 +41,14 @@ struct TtsgAnsicht: View {
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                         ForEach(e.gruppen) { g in
-                            Section { GruppeZeile(g: g) }
+                            Section {
+                                GruppeZeile(g: g, gesperrt: sendet, beheben: { p in
+                                    wunsch = TtsgWunsch(gruppe: g.name, text: p.text)
+                                    frageOffen = true
+                                }, zurueck: { nummer in
+                                    Task { await sende("ttsg/auftrag/zurueck", ["id": nummer]) }
+                                })
+                            }
                         }
                         Section {
                             ForEach(e.nicht_geprueft, id: \.self) { Text($0).font(.subheadline) }
@@ -45,6 +68,16 @@ struct TtsgAnsicht: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { schliessen() } } }
             .refreshable { await lade() }
+            .confirmationDialog("Nova soll das beheben?", isPresented: $frageOffen, titleVisibility: .visible) {
+                Button("Beheben lassen") {
+                    if let w = wunsch {
+                        Task { await sende("ttsg/auftrag", ["gruppe": w.gruppe, "text": w.text]) }
+                    }
+                }
+                Button("Abbrechen", role: .cancel) {}
+            } message: {
+                Text("Nova prüft es und behebt es, sobald du sie im Chat rufst. Vorher wird gesichert.")
+            }
             .task(id: phase) {
                 guard phase == .active else { return }
                 while !Task.isCancelled {
@@ -104,6 +137,74 @@ struct TtsgAnsicht: View {
             fehler = true
         }
     }
+
+    /// Auftrag anlegen oder zurückziehen; die Antwort ist der neue Stand.
+    private func sende(_ datei: String, _ daten: [String: String]) async {
+        if sendet { return }
+        sendet = true
+        defer { sendet = false }
+        do {
+            stand = try await Verbindung.uebersichtSenden(datei, daten, als: TtsgStand.self)
+            auftragFehler = nil
+        } catch {
+            auftragFehler = "Das hat nicht geklappt. Bitte neu prüfen und noch einmal versuchen. Ist Tailscale an?"
+        }
+    }
+}
+
+/// Der Punkt, nach dem im Bestätigungsdialog gefragt wird.
+private struct TtsgWunsch {
+    let gruppe: String
+    let text: String
+}
+
+private struct AuftragZeile: View {
+    let a: TtsgAuftrag
+    let gesperrt: Bool
+    let zurueck: (String) -> Void
+
+    private var wort: String {
+        switch a.status {
+        case "erledigt": return "Erledigt"
+        case "nicht_moeglich": return "Nicht möglich"
+        default: return "Wartet auf Nova"
+        }
+    }
+
+    private var symbol: String {
+        switch a.status {
+        case "erledigt": return "checkmark.circle.fill"
+        case "nicht_moeglich": return "xmark.circle.fill"
+        default: return "clock"
+        }
+    }
+
+    private var farbe: Color {
+        switch a.status {
+        case "erledigt": return Color.green
+        case "nicht_moeglich": return Color.red
+        default: return Color.orange
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(a.text).font(.subheadline)
+            HStack(spacing: 8) {
+                Label(wort, systemImage: symbol).font(.footnote).foregroundStyle(farbe)
+                Spacer(minLength: 8)
+                if a.status == "wartet" {
+                    Button("Zurückziehen") { zurueck(a.id) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(gesperrt)
+                }
+            }
+            if a.status != "wartet", let t = a.antwort, !t.isEmpty {
+                Text(t).font(.footnote).foregroundStyle(Color.secondary)
+            }
+        }
+    }
 }
 
 private struct Zahl: View {
@@ -122,6 +223,9 @@ private struct Zahl: View {
 
 private struct GruppeZeile: View {
     let g: TtsgGruppe
+    let gesperrt: Bool
+    let beheben: (TtsgPunkt) -> Void
+    let zurueck: (String) -> Void
 
     private var farbe: Color {
         if g.punkte.contains(where: { $0.status == "schlecht" }) { return Color.red }
@@ -157,6 +261,34 @@ private struct GruppeZeile: View {
                     }
                     if let h = p.hilfe, !h.isEmpty {
                         Text(h).font(.footnote).foregroundStyle(.secondary).padding(.leading, 26)
+                    }
+                    if p.status != "gut" {
+                        if let a = p.auftrag {
+                            if a.status == "wartet" {
+                                HStack(spacing: 8) {
+                                    Label("Wartet auf Nova", systemImage: "clock").font(.footnote).foregroundStyle(Color.orange)
+                                    Spacer(minLength: 8)
+                                    Button("Zurückziehen") { zurueck(a.id) }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.small)
+                                        .disabled(gesperrt)
+                                }
+                                .padding(.leading, 26)
+                            } else {
+                                Label("Nicht möglich", systemImage: "xmark.circle.fill").font(.footnote).foregroundStyle(Color.red)
+                                    .padding(.leading, 26)
+                                if let t = a.antwort, !t.isEmpty {
+                                    Text(t).font(.footnote).padding(.leading, 26)
+                                }
+                            }
+                        } else {
+                            Button("Beheben lassen") { beheben(p) }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .disabled(gesperrt)
+                                .padding(.leading, 26)
+                                .padding(.top, 2)
+                        }
                     }
                 }
             }

@@ -106,8 +106,8 @@ struct ProjekteAnsicht: View {
                         Spacer()
                         Pfeil()
                     }
-                    Text("Dienste und Zugänge des Nova-Servers").font(Schrift.neben).foregroundStyle(Farbe.tinte2)
-                    Text("Wer mit wem arbeitet.").font(Schrift.neben).foregroundStyle(Farbe.tinte3)
+                    Text("Wer worauf zugreifen darf").font(Schrift.neben).foregroundStyle(Farbe.tinte2)
+                    Text("KIs und Dienste mit ihren Rechten.").font(Schrift.neben).foregroundStyle(Farbe.tinte3)
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)

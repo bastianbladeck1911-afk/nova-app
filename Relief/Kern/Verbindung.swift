@@ -62,6 +62,17 @@ enum Verbindung {
         return try await lies(r, als: T.self)
     }
 
+    /// Schickt eine kleine Angabe an den Übersichtsdienst (Auftrag zur Website-Prüfung anlegen oder zurückziehen).
+    static func uebersichtSenden<T: Decodable>(_ datei: String, _ daten: [String: String], als: T.Type) async throws -> T {
+        guard let basis, let ziel = URL(string: "/uebersicht/" + datei, relativeTo: basis) else { throw Fehler.keineAdresse }
+        var r = URLRequest(url: ziel, timeoutInterval: 15)
+        r.httpMethod = "POST"
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try JSONSerialization.data(withJSONObject: daten)
+        return try await lies(r, als: T.self)
+    }
+
     private static func lies<T: Decodable>(_ r: URLRequest, als: T.Type) async throws -> T {
         let (roh, antwort) = try await URLSession.shared.data(for: r)
         let status = (antwort as? HTTPURLResponse)?.statusCode ?? 0
