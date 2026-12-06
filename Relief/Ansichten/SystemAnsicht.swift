@@ -200,7 +200,7 @@ private struct Erklaerung: View {
     }
 }
 
-private extension Color {
+extension Color {
     /// „#rrggbb“ vom Server; alles andere wird grau.
     init(hex: String?) {
         guard let hex, hex.count == 7, hex.hasPrefix("#"), let w = UInt32(hex.dropFirst(), radix: 16) else {
