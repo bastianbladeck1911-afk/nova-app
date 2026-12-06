@@ -115,8 +115,7 @@ struct TresorAnsicht: View {
                             Text(o.wofuer).font(.subheadline)
                             Text("\(o.recht) · \(o.felder)").font(.footnote).foregroundStyle(.secondary)
                             Button("Eintragen") {
-                                guard let basis = Verbindung.basis, let ziel = URL(string: "/" + o.link, relativeTo: basis)?.absoluteURL else { return }
-                                oeffne(ziel)
+                                if let ziel = eingabeAdresse(o.link) { oeffne(ziel) }
                             }
                             .buttonStyle(.borderedProminent)
                         }
@@ -180,6 +179,14 @@ struct TresorAnsicht: View {
         .alert("Kurzbefehle ließ sich nicht öffnen", isPresented: $kurzbefehlFehlt) { Button("OK", role: .cancel) {} }
         .task { await lade() }
         .refreshable { await lade() }
+    }
+
+    /// Der Link kommt vom Server, wird aber nie blind geöffnet: nur genau die erwartete Form, und die Adresse muss auf demselben Rechner bleiben.
+    private func eingabeAdresse(_ link: String) -> URL? {
+        guard link.range(of: "^zugang/[0-9]{14}-[0-9]{1,4}/[0-9a-f]{32}$", options: .regularExpression) != nil,
+              let basis = Verbindung.basis, let ziel = URL(string: "/" + link, relativeTo: basis)?.absoluteURL,
+              ziel.scheme == basis.scheme, ziel.host == basis.host, ziel.port == basis.port else { return nil }
+        return ziel
     }
 
     private func lade() async {
