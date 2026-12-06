@@ -36,3 +36,39 @@ struct TresorZugang: Decodable, Identifiable {
     var warnung: String
     var ziele: Int
 }
+
+/// Prüfung der TTSG-Website (Skript auf dem Nova-Server, nur lesend). Texte und Ergebnis kommen vom Server.
+struct TtsgStand: Decodable {
+    var laeuft: Bool
+    var ergebnis: TtsgErgebnis?
+    var adresse: String?
+}
+
+struct TtsgErgebnis: Decodable {
+    var zeit: String
+    var dauer: Int
+    var seiten: Int
+    var zahl: TtsgZahl
+    var gesamt: String                  // gut, warn, schlecht
+    var gruppen: [TtsgGruppe]
+    var nicht_geprueft: [String]
+}
+
+struct TtsgZahl: Decodable {
+    var gut: Int
+    var warn: Int
+    var schlecht: Int
+}
+
+struct TtsgGruppe: Decodable, Identifiable {
+    var name: String
+    var punkte: [TtsgPunkt]
+    var id: String { name }
+}
+
+struct TtsgPunkt: Decodable, Identifiable {
+    var status: String                  // gut, warn, schlecht
+    var text: String
+    var hilfe: String?
+    var id: String { status + text }
+}
