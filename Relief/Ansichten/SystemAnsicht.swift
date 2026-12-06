@@ -107,6 +107,27 @@ struct TresorAnsicht: View {
 
     var body: some View {
         List {
+            if let offen = stand?.offen, !offen.isEmpty {
+                Section {
+                    ForEach(offen) { o in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(o.name).font(.headline)
+                            Text(o.wofuer).font(.subheadline)
+                            Text("\(o.recht) · \(o.felder)").font(.footnote).foregroundStyle(.secondary)
+                            Button("Eintragen") {
+                                guard let basis = Verbindung.basis, let ziel = URL(string: "/" + o.link, relativeTo: basis)?.absoluteURL else { return }
+                                oeffne(ziel)
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                } header: {
+                    Text("Fehlt noch")
+                } footer: {
+                    Text("Nova braucht diese Zugänge für einen Auftrag. Du tippst auf „Eintragen“ und gibst nur deine Zugangsdaten ein. Sie gehen direkt in den Tresor, Nova sieht sie nie.")
+                }
+            }
             Section {
                 if fehler { Text("Der Tresor antwortet gerade nicht.").foregroundStyle(.red) }
                 if let s = stand {
@@ -135,7 +156,7 @@ struct TresorAnsicht: View {
             } header: {
                 Text("Zugänge")
             } footer: {
-                Text("Nova und die KIs benutzen diese Zugänge, ohne das Passwort zu sehen. Einen neuen Zugang bekommst du über eine einmalige Eingabeseite: sag Claude, wofür.")
+                Text("Nova und die KIs benutzen diese Zugänge, ohne das Passwort zu sehen. Fehlt für einen Auftrag ein Zugang, steht er oben unter „Fehlt noch“.")
             }
 
             Section {
