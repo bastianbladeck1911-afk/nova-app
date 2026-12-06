@@ -22,6 +22,17 @@ struct SystemZeile: Decodable, Identifiable {
 struct TresorStand: Decodable {
     var fehler: Bool
     var zugaenge: [TresorZugang]
+    var offen: [TresorOffen]?           // Zugänge, die für einen Auftrag gewünscht wurden und noch eingetragen werden müssen
+}
+
+/// Ein gewünschter Zugang. Der Link führt zur Eingabeseite; Ziele und Geheimnisse stehen hier nie.
+struct TresorOffen: Decodable, Identifiable {
+    var id: String
+    var name: String
+    var wofuer: String
+    var recht: String
+    var felder: String
+    var link: String
 }
 
 /// Nur öffentliche Angaben: Geheimnisse gibt der Tresor nicht heraus.
