@@ -42,6 +42,7 @@ targets:
         NSSpeechRecognitionUsageDescription: "Nova macht aus dem, was du sagst, Text – wenn möglich direkt auf dem Gerät."
         NSCalendarsFullAccessUsageDescription: "Nova zeigt deine Termine von heute und trägt Termine ein, um die du bittest."
         NSRemindersFullAccessUsageDescription: "Nova zeigt deine offenen Erinnerungen und legt Erinnerungen an, um die du bittest."
+        NSFaceIDUsageDescription: "Nova fragt Face ID, bevor dein iPhone eine Freigabe unterschreibt."
     settings:
       base:
         PRODUCT_NAME: Relief

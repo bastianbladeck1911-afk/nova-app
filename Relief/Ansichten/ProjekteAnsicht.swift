@@ -11,6 +11,7 @@ struct ProjekteAnsicht: View {
     @State private var systemOffen = false
     @State private var ttsgOffen = false
     @State private var verbindungenOffen = false
+    @State private var schluesselOffen = false
 
     var body: some View {
         Bereich(lage: lage, neuLaden: { await frischeKurse() }) { spalte in
@@ -116,10 +117,32 @@ struct ProjekteAnsicht: View {
             }
             .buttonStyle(.plain)
             .padding(.top, 12)
+            Button {
+                guard !lage.wischt else { return }
+                schluesselOffen = true
+                Klopfen.an()
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Schlüsseltest").font(Schrift.haupt).kerning(-0.7).foregroundStyle(Farbe.tinte)
+                        Spacer()
+                        Pfeil()
+                    }
+                    Text("Nova OS: Unterschrift mit Face ID").font(Schrift.neben).foregroundStyle(Farbe.tinte2)
+                    Text("Nur ein Test, ohne Rechte.").font(Schrift.neben).foregroundStyle(Farbe.tinte3)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .nische(radius: 22)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 12)
         }
         .sheet(isPresented: $systemOffen) { SystemAnsicht() }
         .sheet(isPresented: $ttsgOffen) { TtsgAnsicht() }
         .sheet(isPresented: $verbindungenOffen) { VerbindungenAnsicht() }
+        .sheet(isPresented: $schluesselOffen) { SchluesselAnsicht() }
     }
 
     private var kurzstand: String {
