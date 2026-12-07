@@ -85,7 +85,7 @@ struct NovaOSAnsicht: View {
             if anfragen.isEmpty { Text("Nichts wartet auf dich.").foregroundStyle(Color.secondary) }
             ForEach(anfragen) { a in
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(a.text).font(.body.weight(.semibold))
+                    Text(NovaOS.sauber(a.text)).font(.body.weight(.semibold))
                     Text("\(a.akteur) · noch \(max(0, a.noch_sekunden) / 60) Min.").font(.caption).foregroundStyle(Color.secondary)
                     HStack {
                         Button("Ansehen") { ansehen(a) }.buttonStyle(.borderedProminent)
@@ -125,6 +125,13 @@ struct NovaOSAnsicht: View {
             }
             ForEach(stand?.ausstehend ?? []) { a in
                 Label("\(a.geraet): aktiv in \(a.in_sekunden / 3600 + 1) Std.", systemImage: "hourglass")
+            }
+            if angemeldet, let s = stand, NovaOS.festerHub != s.hub {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Nova hat eine neue Kennung (z. B. nach einem Notfall mit dem Papiercode). Nur übernehmen, wenn du das selbst gemacht hast.")
+                        .foregroundStyle(Color.orange)
+                    Button("Neue Kennung übernehmen") { NovaOS.festerHub = s.hub }
+                }
             }
             if schluesselPasstNicht {
                 Text("Der Schlüssel in diesem Gerät passt nicht mehr (z. B. Face ID neu eingerichtet). Das Gerät muss am Mini-PC neu eingetragen werden.")
@@ -172,6 +179,7 @@ struct NovaOSAnsicht: View {
         do {
             let s = try await NovaOS.stand()
             stand = s; erreichbar = true
+            if NovaOS.festerHub == nil && angemeldet { NovaOS.festerHub = s.hub }   // App neu installiert, Gerät bekannt
         } catch { erreichbar = notaus != nil ? true : false; return }
         if angemeldet {
             anfragen = (try? await NovaOS.anfragen().anfragen) ?? []
@@ -220,7 +228,10 @@ private struct FreigabeBlatt: View {
     var body: some View {
         NavigationStack {
             List {
-                Section { Text(vorlage.text ?? anfrage.text).font(.title3.weight(.semibold)) }
+                Section {
+                    Text(NovaOS.sauber(vorlage.text ?? anfrage.text)).font(.title3.weight(.semibold))
+                    LabeledContent("Zweck") { Text(NovaOS.sauber(vorlage.zweck)).font(.callout.monospaced()) }
+                }
                 Section("Genau das wird unterschrieben") {
                     let z = Self.zeilen(vorlage.inhalt)
                     ForEach(z.indices, id: \.self) { i in
@@ -254,8 +265,8 @@ private struct FreigabeBlatt: View {
     }
 
     static func text(_ w: JWert) -> String {
-        if case .text(let t) = w { return t }
-        return w.kanonisch
+        if case .text(let t) = w { return NovaOS.sauber(t) }
+        return NovaOS.sauber(w.kanonisch)
     }
 }
 

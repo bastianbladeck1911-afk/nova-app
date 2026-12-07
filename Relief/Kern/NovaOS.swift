@@ -64,9 +64,25 @@ enum NovaOS {
         try await senden("nova-notaus", pfad, koerper, als: als)
     }
 
+    /// Hub-Kennung, die beim ersten Verbinden gemerkt wurde. Nur für diesen Hub wird unterschrieben.
+    static var festerHub: String? {
+        get { UserDefaults.standard.string(forKey: "nova-os-hub") }
+        set { UserDefaults.standard.set(newValue, forKey: "nova-os-hub") }
+    }
+
+    /// Entfernt Steuer-, Zeilen- und Richtungszeichen aus Texten, die angezeigt werden (gegen Täuschung).
+    static func sauber(_ t: String) -> String {
+        String(String.UnicodeScalarView(t.unicodeScalars.filter { u in
+            !(u.properties.generalCategory == .control || u.properties.generalCategory == .format
+              || u.properties.generalCategory == .lineSeparator || u.properties.generalCategory == .paragraphSeparator)
+        }))
+    }
+
     // MARK: Unterschrift
     /// Unterschreibt mit Face ID und gibt den fertigen Umschlag zurück.
-    static func umschlag(zweck: String, hub: String, einmalwert: String, inhalt: JWert, grund: String) throws -> JWert {
+    /// `hubPruefen: false` nur für das Auslösen des Not-Aus (stoppt nur, schadet also nie).
+    static func umschlag(zweck: String, hub: String, einmalwert: String, inhalt: JWert, grund: String, hubPruefen: Bool = true) throws -> JWert {
+        guard !hubPruefen || hub == festerHub else { throw Fehler(text: "Unbekannte Hub-Kennung – nichts unterschrieben") }
         let bytes = Data(JWert.objekt(["zweck": .text(zweck), "hub": .text(hub), "einmalwert": .text(einmalwert), "inhalt": inhalt]).kanonisch.utf8)
         let sig = try schluessel.unterschreiben(bytes, grund: grund)
         return .objekt(["schluessel_id": .text(geraet), "zweck": .text(zweck), "hub": .text(hub),
@@ -89,7 +105,9 @@ enum NovaOS {
         if !schluessel.vorhanden { _ = try schluessel.anlegen() }
         guard let k = schluessel.oeffentlich else { throw Fehler(text: "Schlüssel nicht lesbar") }
         let koerper = JWert.objekt(["geraet": .text(geraet), "oeffentlich": .text(k.derRepresentation.base64EncodedString())]).kanonisch
+        let s = try await stand()
         let e = try await hub("anmelden", koerper, als: Ergebnis.self)
+        festerHub = s.hub
         _ = e
         return fingerabdruck(k)          // selbst gerechnet, nicht vom Server übernommen
     }
@@ -113,7 +131,8 @@ enum NovaOS {
 
     static func okayVorlage(_ id: String) async throws -> Vorlage {
         let v = try await hub("okay-vorlage", JWert.objekt(["id": .text(id)]).kanonisch, als: Vorlage.self)
-        guard case .objekt(let o) = v.inhalt, o["id"] == JWert.text(id), v.zweck.hasPrefix("okay:") else {
+        guard case .objekt(let o) = v.inhalt, o["id"] == JWert.text(id), case .text(let f)? = o["faehigkeit"],
+              v.zweck == "okay:" + f, Set(o.keys) == ["id", "akteur", "faehigkeit", "handlung"] else {
             throw Fehler(text: "Vorlage passt nicht zur Anfrage")
         }
         return v
@@ -123,7 +142,7 @@ enum NovaOS {
     static func okay(_ id: String, _ v: Vorlage) async throws -> String {
         struct S: Decodable { let status: String }
         let u = try umschlag(zweck: v.zweck, hub: v.hub, einmalwert: v.einmalwert, inhalt: v.inhalt,
-                             grund: "Freigeben: \(v.text ?? v.zweck)")
+                             grund: sauber("Freigeben (\(v.zweck)): \(v.text ?? "")"))
         return try await hub("okay", JWert.objekt(["id": .text(id), "umschlag": u]).kanonisch, als: S.self).status
     }
 
@@ -139,7 +158,7 @@ enum NovaOS {
         let v = try await notaus("vorlage", als: NotausVorlage.self)
         guard let hub = v.hub else { return try await notaus("ausloesen", "{}", als: NotausErgebnis.self).wirkfehler ?? [] }
         let inhalt = JWert.objekt(["aktion": .text("notaus"), "stand": .zahl(v.stand)])
-        let u = try umschlag(zweck: "notaus", hub: hub, einmalwert: v.einmalwert, inhalt: inhalt, grund: "Not-Aus: alle KIs sofort stoppen")
+        let u = try umschlag(zweck: "notaus", hub: hub, einmalwert: v.einmalwert, inhalt: inhalt, grund: "Not-Aus: alle KIs sofort stoppen", hubPruefen: false)
         do { return try await notaus("ausloesen", u.kanonisch, als: NotausErgebnis.self).wirkfehler ?? [] }
         catch let f as Fehler where versuch == 1 && f.text.contains("Stand") { return try await notausAusloesen(versuch: 2) }
     }
@@ -175,7 +194,9 @@ enum NovaOS {
             anfrage["wert_sha256"] = .text(SHA256.hash(data: Data(wert.utf8)).map { String(format: "%02x", $0) }.joined())
         }
         let v = try await hub("tresor/vorlage", JWert.objekt(anfrage).kanonisch, als: Vorlage.self)
-        guard case .objekt(let o) = v.inhalt, o["name"] == JWert.text(name), o["aktion"] == JWert.text("tresor-" + aktion),
+        let felder: Set<String> = wert == nil ? ["aktion", "name"] : ["aktion", "name", "wert_sha256"]
+        guard case .objekt(let o) = v.inhalt, Set(o.keys) == felder, o["name"] == JWert.text(name),
+              o["aktion"] == JWert.text("tresor-" + aktion), v.zweck == "okay:tresor-" + aktion,
               o["wert_sha256"] == anfrage["wert_sha256"] else { throw Fehler(text: "Vorlage passt nicht") }
         let grund = aktion == "loeschen" ? "Zugang „\(name)“ löschen" : "Zugang „\(name)“ in den Tresor legen"
         let u = try umschlag(zweck: v.zweck, hub: v.hub, einmalwert: v.einmalwert, inhalt: v.inhalt, grund: grund)
