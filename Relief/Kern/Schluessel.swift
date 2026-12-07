@@ -51,14 +51,17 @@ enum JWert: Decodable, Equatable {
 }
 
 /// Schlüssel im Secure Enclave des Geräts. Verlässt das Gerät nie; jede Unterschrift braucht Face ID.
-enum Schluessel {
-    private static let konto = "nova-os-schluessel-probe"
+/// `probe`: alter Schlüsseltest. `nova`: der echte Schlüssel für Nova OS (eigener Eintrag).
+struct Schluessel {
+    let konto: String
+    static let probe = Schluessel(konto: "nova-os-schluessel-probe")
+    static let nova = Schluessel(konto: "nova-os-schluessel")
 
     static var verfuegbar: Bool { SecureEnclave.isAvailable }
 
-    static var vorhanden: Bool { (try? laden()) != nil }
+    var vorhanden: Bool { (try? laden()) != nil }
 
-    static func anlegen() throws -> P256.Signing.PublicKey {
+    func anlegen() throws -> P256.Signing.PublicKey {
         var fehler: Unmanaged<CFError>?
         guard let zugriff = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
                                                             [.privateKeyUsage, .biometryCurrentSet], &fehler) else {
@@ -74,11 +77,11 @@ enum Schluessel {
         return schluessel.publicKey
     }
 
-    static func loeschen() {
+    func loeschen() {
         SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: konto] as CFDictionary)
     }
 
-    private static func laden(_ kontext: LAContext? = nil) throws -> SecureEnclave.P256.Signing.PrivateKey? {
+    private func laden(_ kontext: LAContext? = nil) throws -> SecureEnclave.P256.Signing.PrivateKey? {
         var ergebnis: CFTypeRef?
         let frage: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: konto,
                                     kSecReturnData as String: true]
@@ -86,10 +89,10 @@ enum Schluessel {
         return try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: daten, authenticationContext: kontext)
     }
 
-    static var oeffentlich: P256.Signing.PublicKey? { try? laden()?.publicKey }
+    var oeffentlich: P256.Signing.PublicKey? { try? laden()?.publicKey }
 
     /// Unterschreibt genau diese Bytes (Face ID erscheint). Rückgabe: DER, Base64 mit Padding.
-    static func unterschreiben(_ daten: Data, grund: String) throws -> String {
+    func unterschreiben(_ daten: Data, grund: String) throws -> String {
         let kontext = LAContext()
         kontext.localizedReason = grund
         guard let schluessel = try laden(kontext) else { throw CocoaError(.keyValueValidation) }
@@ -134,7 +137,7 @@ enum Schluesselprobe {
         let a = try await senden("anfrage", Data("{}".utf8), als: ProbeAnfrage.self)
         let bytes = Data(JWert.objekt(["zweck": .text(a.zweck), "hub": .text(a.hub),
                                        "einmalwert": .text(a.einmalwert), "inhalt": a.inhalt]).kanonisch.utf8)
-        let sig = try Schluessel.unterschreiben(bytes, grund: "Nova-Schlüsseltest unterschreiben")
+        let sig = try Schluessel.probe.unterschreiben(bytes, grund: "Nova-Schlüsseltest unterschreiben")
         var inhalt = a.inhalt
         if verfaelschen, case .objekt(var o) = inhalt { o["text"] = .text("Verfälscht"); inhalt = .objekt(o) }
         let umschlag = "{\"umschlag\":{\"schluessel_id\":" + JWert.zitat(geraet) + ",\"zweck\":" + JWert.zitat(a.zweck)

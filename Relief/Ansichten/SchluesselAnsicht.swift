@@ -5,7 +5,7 @@ import SwiftUI
 struct SchluesselAnsicht: View {
     @Environment(\.dismiss) private var schliessen
     @State private var stand: ProbeStand? = nil
-    @State private var vorhanden = Schluessel.vorhanden
+    @State private var vorhanden = Schluessel.probe.vorhanden
     @State private var meldungen: [(Bool, String)] = []
     @State private var arbeitet = false
     private let geraet = "iphone"
@@ -23,7 +23,7 @@ struct SchluesselAnsicht: View {
                 Section("1. Schlüssel") {
                     Zeile(ok: vorhanden, text: vorhanden ? "Im iPhone angelegt" : "Noch keiner")
                     if !vorhanden {
-                        Button("Schlüssel anlegen") { los { _ = try Schluessel.anlegen(); vorhanden = true; return (true, "Schlüssel angelegt") } }
+                        Button("Schlüssel anlegen") { los { _ = try Schluessel.probe.anlegen(); vorhanden = true; return (true, "Schlüssel angelegt") } }
                     }
                 }
                 Section {
@@ -32,7 +32,7 @@ struct SchluesselAnsicht: View {
                     if vorhanden && !angemeldet {
                         Button("Beim Nova-Server anmelden") {
                             los {
-                                guard let k = Schluessel.oeffentlich else { return (false, "Schlüssel nicht lesbar") }
+                                guard let k = Schluessel.probe.oeffentlich else { return (false, "Schlüssel nicht lesbar") }
                                 let a = try await Schluesselprobe.anmelden(geraet: geraet, k)
                                 return (a.ok, a.ok ? "Angemeldet" : (a.fehler ?? "Abgelehnt"))
                             }

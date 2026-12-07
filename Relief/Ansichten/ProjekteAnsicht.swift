@@ -124,12 +124,12 @@ struct ProjekteAnsicht: View {
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text("Schlüsseltest").font(Schrift.haupt).kerning(-0.7).foregroundStyle(Farbe.tinte)
+                        Text("Nova OS").font(Schrift.haupt).kerning(-0.7).foregroundStyle(Farbe.tinte)
                         Spacer()
                         Pfeil()
                     }
-                    Text("Nova OS: Unterschrift mit Face ID").font(Schrift.neben).foregroundStyle(Farbe.tinte2)
-                    Text("Nur ein Test, ohne Rechte.").font(Schrift.neben).foregroundStyle(Farbe.tinte3)
+                    Text("Not-Aus, Freigaben, Tresor, Geräte").font(Schrift.neben).foregroundStyle(Farbe.tinte2)
+                    Text("Alles mit Face ID.").font(Schrift.neben).foregroundStyle(Farbe.tinte3)
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -142,7 +142,7 @@ struct ProjekteAnsicht: View {
         .sheet(isPresented: $systemOffen) { SystemAnsicht() }
         .sheet(isPresented: $ttsgOffen) { TtsgAnsicht() }
         .sheet(isPresented: $verbindungenOffen) { VerbindungenAnsicht() }
-        .sheet(isPresented: $schluesselOffen) { SchluesselAnsicht() }
+        .sheet(isPresented: $schluesselOffen) { NovaOSAnsicht() }
     }
 
     private var kurzstand: String {
