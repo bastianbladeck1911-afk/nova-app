@@ -38,6 +38,7 @@ struct NovaOSAnsicht: View {
                     Section { Text("Nova OS ist noch nicht erreichbar. Das ist normal, bis der Mini-PC neu eingerichtet ist.")
                         .foregroundStyle(Color.secondary) }
                 }
+                startBereich
                 notausBereich
                 if angemeldet { freigabenBereich; tresorBereich }
                 geraeteBereich
@@ -64,6 +65,28 @@ struct NovaOSAnsicht: View {
     }
 
     // MARK: Bereiche
+    /// „Nova starten“: legt einen Startwunsch in den Dateien-Ordner der App. Der Mini-PC liest ihn nur per USB-Kabel
+    /// (das Kabel beweist, dass das iPhone wirklich dort liegt) und startet dann Animation und Einrichtung.
+    private var startBereich: some View {
+        Section {
+            Button {
+                do {
+                    let ordner = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+                        .appendingPathComponent("Start", isDirectory: true)
+                    try FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
+                    let inhalt = try JSONSerialization.data(withJSONObject: ["zeit": Date().timeIntervalSince1970])
+                    try inhalt.write(to: ordner.appendingPathComponent("nova-start.json"), options: .atomic)
+                    meldung = (true, "Jetzt das iPhone per Kabel an den Mini-PC stecken und entsperren (15 Minuten Zeit).")
+                } catch {
+                    meldung = (false, "Startwunsch ging nicht: \(error.localizedDescription)")
+                }
+            } label: {
+                Label("Nova starten", systemImage: "power.circle.fill").font(.title3.bold()).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent).tint(.blue)
+        } footer: { Text("Beim ersten Mal startet danach die Einrichtung am Bildschirm des Mini-PCs.") }
+    }
+
     private var notausBereich: some View {
         Section {
             if notaus?.aktiv == true {
